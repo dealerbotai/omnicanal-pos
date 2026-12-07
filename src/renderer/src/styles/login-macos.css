@@ -1,0 +1,15 @@
+@media screen {
+  .login-macos {
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+    background:
+      radial-gradient(circle at 12% 18%, rgba(37, 99, 235, 0.28) 0%, rgba(37, 99, 235, 0) 36%),
+      radial-gradient(circle at 82% 14%, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0) 40%),
+      radial-gradient(circle at 74% 86%, rgba(217, 70, 239, 0.2) 0%, rgba(217, 70, 239, 0) 38%),
+      radial-gradient(circle at 96% 100%, rgba(251, 146, 60, 0.18) 0%, rgba(251, 146, 60, 0) 34%),
+      linear-gradient(180deg, #070b16 0%, #0b1020 55%, #120b1d 100%);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+}

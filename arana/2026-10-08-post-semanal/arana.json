@@ -1,0 +1,26 @@
+{
+  "titulo": "post de la semana",
+  "proyecto": "omnicanal",
+  "fecha": "2026-10-08",
+  "puntaje": {"inicial": 55, "final": 63},
+  "fuentes": ["catalogo.csv"],
+  "secciones": [
+    {"r": "rol", "fragmentos": [], "aportes": []},
+    {"r": "resultado", "fragmentos": [
+      {"t": "Armame", "k": "neutro"},
+      {"t": "un post", "k": "spec"},
+      {"t": "para esta semana", "k": "vago", "pregunta": "¿Qué día de esta semana se publica?"}
+    ], "aportes": []},
+    {"r": "referencias", "fragmentos": [
+      {"t": "sobre lo que vendo", "k": "vago", "fuente": "catalogo.csv:2", "dice": "catálogo de botas Eskin, precios en MXN"}
+    ], "aportes": []},
+    {"r": "responsables", "fragmentos": [], "aportes": []},
+    {"r": "reglas", "fragmentos": [
+      {"t": "con el tono de siempre", "k": "vago", "pregunta": "¿Cuál es tu tono de siempre?"}
+    ], "aportes": []},
+    {"r": "revision", "fragmentos": [
+      {"t": "y pasámelo antes de publicar", "k": "aprobacion"}
+    ], "aportes": []},
+    {"r": "arranque", "fragmentos": [], "aportes": []}
+  ]
+}

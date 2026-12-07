@@ -1,0 +1,1239 @@
+@import './kusanali.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   KUSANALI DESIGN SYSTEM INTEGRATION
+   Tokens de Superficie, Línea y Tipografía alineados con Kusanali Operations CRM
+   --------------------------------------------------------------------------- */
+
+:root {
+  /* Surface Tokens - Arquitectura Empresarial Sobria */
+  --surface-default: 255 255 255;      /* #ffffff Superficie de tarjetas y tablas */
+  --surface-muted: 248 250 252;        /* #f8fafc Cabeceras y paneles secundarios */
+  --surface-sunken: 241 245 249;       /* #f1f5f9 Lienzo base con separación limpia */
+  --surface-inverse: 15 23 42;         /* #0f172a Slate-900 */
+  --surface-shell: 15 23 42;
+
+  /* Line Tokens - Bordes Arquitectónicos Finos */
+  --line-default: 226 232 240;         /* #e2e8f0 Bordes de tarjetas */
+  --line-strong: 203 213 225;          /* #cbd5e1 Bordes de inputs y divisores */
+  --line-subtle: 241 245 249;          /* #f1f5f9 */
+
+  /* Ink Tokens - Jerarquía Tipográfica de Alto Contraste (WCAG AA+) */
+  --ink-default: 15 23 42;             /* #0f172a Slate-900 texto principal */
+  --ink-soft: 71 85 105;               /* #475569 Slate-600 texto secundario legible */
+  --ink-muted: 100 116 139;            /* #64748b Slate-500 metadatos (contraste >= 4.6:1) */
+  --label-ink: 51 65 85;               /* #334155 etiquetas de formulario */
+  --disabled-bg: 241 245 249;          /* #f1f5f9 controles deshabilitados */
+  --disabled-ink: 100 116 139;         /* #64748b texto deshabilitado */
+
+  --focus-blue: 37 99 235;             /* #2563eb foco institucional único */
+
+  /* Estados Semánticos de Negocio (Reservados exclusivamente para estado real) */
+  --danger-default: 220 38 38;         /* #dc2626 */
+  --danger-soft: 254 242 242;          /* #fef2f2 */
+  --danger-line: 254 202 202;          /* #fecaca */
+  --danger-ink: 185 28 28;
+
+  --success-default: 22 163 74;        /* #16a34a */
+  --success-soft: 240 253 244;         /* #f0fdf4 */
+  --success-line: 187 247 208;         /* #bbf7d0 */
+  --success-ink: 21 128 61;
+
+  --warning-default: 217 119 6;        /* #d97706 */
+  --warning-soft: 255 251 235;         /* #fffbeb */
+  --warning-line: 253 230 138;         /* #fde68a */
+  --warning-ink: 180 83 9;
+
+  --info-default: 37 99 235;           /* #2563eb */
+  --info-soft: 239 246 255;            /* #eff6ff */
+  --info-line: 191 219 254;            /* #bfdbfe */
+  --info-ink: 29 78 216;
+
+  --shadow-color: 15 23 42;
+
+  /* Paleta Institucional Unificada: Azul Cobalto Ejecutivo */
+  --brand-soft: 239 246 255;
+  --brand-line: 191 219 254;
+  --brand-50: 239 246 255;
+  --brand-100: 219 234 254;
+  --brand-200: 191 219 254;
+  --brand-300: 147 197 253;
+  --brand-400: 96 165 250;
+  --brand-500: 59 130 246;
+  --brand-600: 37 99 235;
+  --brand-700: 29 78 216;
+  --brand-800: 30 64 175;
+}
+
+/* ---------------------------------------------------------------------------
+   MODO OSCURO CORPORATIVO (SLATE PROFUNDO DE ALTO CONTRASTE)
+   --------------------------------------------------------------------------- */
+.dark {
+  --surface-default: 15 23 42;         /* #0f172a Superficie de tarjetas y tablas */
+  --surface-muted: 30 41 59;           /* #1e293b Cabeceras y paneles secundarios */
+  --surface-sunken: 9 14 23;           /* #090e17 Lienzo base profundo */
+  --surface-inverse: 241 245 249;      /* #f1f5f9 */
+  --surface-shell: 9 14 23;
+
+  --line-default: 30 41 59;            /* #1e293b Bordes sutiles de tarjetas */
+  --line-strong: 51 65 85;             /* #334155 Bordes de inputs y divisores */
+  --line-subtle: 15 23 42;             /* #0f172a */
+
+  --ink-default: 241 245 249;          /* #f1f5f9 Texto principal */
+  --ink-soft: 148 163 184;             /* #94a3b8 Texto secundario */
+  --ink-muted: 100 116 139;            /* #64748b Metadatos */
+  --label-ink: 203 213 225;            /* #cbd5e1 Etiquetas en modo oscuro */
+  --disabled-bg: 30 41 59;             /* #1e293b Controles deshabilitados */
+  --disabled-ink: 100 116 139;         /* #64748b Texto deshabilitado */
+  --focus-blue: 59 130 246;            /* #3b82f6 Foco nítido en oscuro */
+
+  --danger-default: 239 68 68;         /* #ef4444 */
+  --danger-soft: 69 10 10;
+  --danger-line: 127 29 29;
+  --danger-ink: 252 165 165;
+
+  --success-default: 34 197 94;        /* #22c55e */
+  --success-soft: 5 46 22;
+  --success-line: 20 83 45;
+  --success-ink: 134 239 172;
+
+  --warning-default: 245 158 11;       /* #f59e0b */
+  --warning-soft: 69 26 3;
+  --warning-line: 120 53 15;
+  --warning-ink: 253 224 71;
+
+  --info-default: 59 130 246;          /* #3b82f6 */
+  --info-soft: 23 37 84;
+  --info-line: 30 58 138;
+  --info-ink: 147 197 253;
+
+  --shadow-color: 0 0 0;
+
+  /* Paleta Institucional Unificada en Modo Oscuro (garantiza texto blanco legible en brand-600) */
+  --brand-soft: 23 37 84;
+  --brand-line: 30 58 138;
+  --brand-50: 15 23 42;
+  --brand-100: 23 37 84;
+  --brand-200: 30 58 138;
+  --brand-300: 37 99 235;
+  --brand-400: 96 165 250;
+  --brand-500: 59 130 246;
+  --brand-600: 37 99 235;
+  --brand-700: 29 78 216;
+  --brand-800: 30 64 175;
+}
+
+@layer base {
+  html {
+    font-size: 15px;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: normal;
+  }
+
+  body {
+    @apply bg-surface-sunken text-ink antialiased font-sans transition-colors duration-150;
+    font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    line-height: 1.5;
+    letter-spacing: normal;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply text-ink;
+    font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-weight: 700;
+    letter-spacing: normal;
+    text-wrap: balance;
+  }
+
+  p, span, div, button, input, select, textarea, label {
+    letter-spacing: normal;
+  }
+
+  th {
+    white-space: nowrap;
+  }
+
+  table,
+  th,
+  td,
+  input[type='number'],
+  .nums,
+  .tabular-nums,
+  .font-mono,
+  .erp-grid {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(a, button, [role='button'], [role='tab'], [role='menuitem'], [tabindex]:not([tabindex='-1']), summary):focus-visible {
+    outline: 2px solid rgb(var(--focus-blue));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgb(var(--focus-blue) / 0.18);
+  }
+
+  :where(input, select, textarea):focus-visible,
+  :where(input, select, textarea):focus {
+    outline: none;
+    border-color: rgb(var(--focus-blue));
+    box-shadow: 0 0 0 3px rgb(var(--focus-blue) / 0.15);
+  }
+
+  ::selection {
+    background-color: rgb(var(--brand-500) / 0.25);
+    color: rgb(var(--ink-default));
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--line-strong));
+    border-radius: 3px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--ink-muted));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   AURA AI — CONTENEDOR ORGÁNICO FLUIDO & MORFO LÍQUIDO
+   --------------------------------------------------------------------------- */
+@keyframes liquid-blob {
+  0%, 100% {
+    border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
+    transform: rotate(0deg) scale(1);
+  }
+  33% {
+    border-radius: 40% 60% 70% 30% / 40% 70% 30% 60%;
+    transform: rotate(120deg) scale(1.03);
+  }
+  66% {
+    border-radius: 50% 50% 40% 60% / 70% 40% 60% 30%;
+    transform: rotate(240deg) scale(0.97);
+  }
+  100% {
+    border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes float-gentle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.35; filter: blur(35px); }
+  50% { opacity: 0.75; filter: blur(55px); }
+}
+
+.animate-liquid {
+  animation: liquid-blob 9s ease-in-out infinite;
+}
+
+.animate-float {
+  animation: float-gentle 6s ease-in-out infinite;
+}
+
+.animate-glow {
+  animation: pulse-glow 4s ease-in-out infinite;
+}
+
+.glass-panel-aura {
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  box-shadow: 0 20px 45px -12px rgba(2, 6, 23, 0.55);
+}
+
+.shoe-label {
+  display: block;
+}
+
+/* ---------------------------------------------------------------------------
+   SISTEMA OPERATIVO ESTILO EXCEL / WINFORMS (ALTO CONTRASTE CLARO Y OSCURO)
+   Diseñado para usuarios acostumbrados a hojas de cálculo y ERP de escritorio
+   --------------------------------------------------------------------------- */
+/* ==========================================================================
+   SISTEMA DE DISEÑO ENTERPRISE CLOUD ERP (ESTILO ACUMATICA / MODERN DYNAMICS)
+   Controles de alta densidad, tablas DataGrid profesionales, lookup inputs
+   y formularios maestros con barras de navegación estilo Enterprise.
+   ========================================================================== */
+
+.erp-workspace {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 20px;
+  color: #0f172a;
+}
+
+.dark .erp-workspace {
+  background-color: #0b1120;
+  border-color: #1e293b;
+  color: #f1f5f9;
+}
+
+/* Master Record Document Header */
+.erp-doc-header {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dark .erp-doc-header {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Barra de herramientas / ToolStrip estilo Acumatica */
+.erp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.dark .erp-toolbar {
+  background-color: #0f172a;
+  border-bottom-color: #1e293b;
+}
+
+.erp-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background-color: #cbd5e1;
+  margin: 0 6px;
+}
+
+.dark .erp-toolbar-sep {
+  background-color: #334155;
+}
+
+/* Botones de acción planos estilo Enterprise */
+.erp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.02);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+
+.erp-btn:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.erp-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.erp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dark .erp-btn {
+  border-color: #334155;
+  background-color: #1e293b;
+  color: #e2e8f0;
+}
+
+.dark .erp-btn:hover:not(:disabled) {
+  background-color: #334155;
+  border-color: #64748b;
+  color: #ffffff;
+}
+
+.erp-btn-primary {
+  border-color: #2563eb;
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.erp-btn-primary:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.dark .erp-btn-primary {
+  border-color: #3b82f6;
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.dark .erp-btn-primary:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.erp-btn-secondary {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #334155;
+}
+
+.erp-btn-secondary:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.erp-btn-danger {
+  border-color: #dc2626;
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.erp-btn-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.erp-btn-success {
+  border-color: #15803d;
+  background-color: #16a34a;
+  color: #ffffff;
+}
+
+.erp-btn-success:hover:not(:disabled) {
+  background-color: #15803d;
+}
+
+.dark .erp-btn-success {
+  border-color: #16a34a;
+  background-color: #15803d;
+  color: #ffffff;
+}
+
+/* Botones icono planos de navegación (Save, Undo, Prev, Next, etc.) */
+.erp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.erp-icon-btn:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.dark .erp-icon-btn {
+  color: #94a3b8;
+}
+
+.dark .erp-icon-btn:hover:not(:disabled) {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+/* Pestañas Horizontales Estilo Acumatica (Subrayado plano activo) */
+.erp-tabbar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0 4px;
+  background-color: #f8fafc;
+  border-bottom: 2px solid #e2e8f0;
+}
+
+.dark .erp-tabbar {
+  background-color: #0b1120;
+  border-bottom: 2px solid #1e293b;
+}
+
+.erp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.erp-tab:hover {
+  color: #0f172a;
+  border-bottom-color: #cbd5e1;
+}
+
+.erp-tab.active {
+  color: #0284c7;
+  font-weight: 700;
+  border-bottom: 2px solid #0284c7;
+  background-color: #ffffff;
+}
+
+.dark .erp-tab {
+  color: #94a3b8;
+}
+
+.dark .erp-tab:hover {
+  color: #f1f5f9;
+  border-bottom-color: #475569;
+}
+
+.dark .erp-tab.active {
+  color: #38bdf8;
+  border-bottom: 2px solid #38bdf8;
+  background-color: #0f172a;
+}
+
+/* Tarjetas / Contenedor SaaS estilo Linear / Stripe */
+.erp-groupbox {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+}
+
+.dark .erp-groupbox {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.erp-groupbox-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background-color: rgba(248, 250, 252, 0.5);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #0f172a;
+}
+
+.dark .erp-groupbox-header {
+  background-color: rgba(30, 41, 59, 0.3);
+  border-bottom-color: #1e293b;
+  color: #f1f5f9;
+}
+
+/* Inputs y Selects estilo Acumatica (Compactos, limpios, con lookup) */
+.erp-input,
+.erp-select {
+  width: 100%;
+  height: 36px;
+  padding: 7px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.erp-input:focus,
+.erp-select:focus {
+  outline: none;
+  border-color: #2563eb;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.erp-input:disabled,
+.erp-select:disabled,
+.erp-input[readonly],
+.erp-select[readonly] {
+  color: #64748b;
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.dark .erp-input,
+.dark .erp-select {
+  color: #f8fafc;
+  background-color: #0b1120;
+  border-color: #475569;
+}
+
+.dark .erp-input:focus,
+.dark .erp-select:focus {
+  border-color: #2563eb;
+  background-color: #0b1120;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.erp-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  margin-bottom: 6px;
+  white-space: normal;
+}
+
+.dark .erp-label {
+  color: #cbd5e1;
+}
+
+/* Input con Icono de Búsqueda Integrado (Lookup Input estilo Acumatica) */
+.erp-lookup-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.erp-lookup-box input {
+  padding-right: 24px;
+}
+
+.erp-lookup-icon {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
+}
+
+/* Sub-barra de acciones de cuadrícula (Filter & Grid Tools) */
+.erp-subtoolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.dark .erp-subtoolbar {
+  background-color: #0f172a;
+  border-bottom-color: #1e293b;
+}
+
+/* DataGridView / Tabla Limpia Estilo Linear / Stripe */
+.erp-grid-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background-color: #ffffff;
+  border: none;
+}
+
+.dark .erp-grid-wrap {
+  background-color: #0f172a;
+  border: none;
+}
+
+.erp-grid {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-grid th {
+  background-color: rgba(248, 250, 252, 0.8);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.dark .erp-grid th {
+  background-color: rgba(30, 41, 59, 0.5);
+  color: #94a3b8;
+  border: none;
+  border-bottom: 1px solid #1e293b;
+}
+
+.erp-grid td {
+  padding: 12px 14px;
+  border: none;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  color: #334155;
+  vertical-align: middle;
+}
+
+.dark .erp-grid td {
+  border: none;
+  border-bottom: 1px solid #1e293b;
+  color: #cbd5e1;
+}
+
+.erp-grid tbody tr {
+  background-color: #ffffff;
+  transition: background-color 0.15s ease;
+}
+
+.dark .erp-grid tbody tr {
+  background-color: #0f172a;
+}
+
+.erp-grid tbody tr:hover {
+  background-color: rgba(248, 250, 252, 0.8);
+}
+
+.dark .erp-grid tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.6);
+}
+
+.erp-grid tbody tr.erp-row-selected {
+  background-color: rgba(240, 249, 255, 0.8) !important;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.6);
+}
+
+.dark .erp-grid tbody tr.erp-row-selected {
+  background-color: rgba(8, 47, 73, 0.4) !important;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+}
+
+.erp-grid tfoot td {
+  background-color: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  padding: 12px 14px;
+}
+
+.dark .erp-grid tfoot td {
+  background-color: rgba(30, 41, 59, 0.6);
+  color: #cbd5e1;
+  border: none;
+  border-top: 1px solid #1e293b;
+}
+
+.erp-row-num {
+  background-color: transparent !important;
+  color: #94a3b8 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: center;
+  width: 32px;
+  user-select: none;
+  border-right: none !important;
+}
+
+.dark .erp-row-num {
+  background-color: transparent !important;
+  color: #64748b !important;
+  border-right: none !important;
+}
+
+/* Celda de edición interactiva */
+.erp-cell-input {
+  width: 100%;
+  height: 24px;
+  padding: 1px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+
+.erp-cell-input:hover {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+}
+
+.erp-cell-input:focus {
+  outline: none;
+  border-color: #0284c7;
+  background-color: #ffffff;
+  box-shadow: inset 0 0 0 1px #0284c7;
+}
+
+.dark .erp-cell-input {
+  color: #f8fafc;
+}
+
+.dark .erp-cell-input:hover {
+  border-color: #475569;
+  background-color: #0f172a;
+}
+
+.dark .erp-cell-input:focus {
+  border-color: #38bdf8;
+  background-color: #0f172a;
+  box-shadow: inset 0 0 0 1px #38bdf8;
+}
+
+/* Celda de captura de puntos (tallas) de calzado */
+.erp-size-input {
+  width: 100%;
+  height: 26px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  transition: all 0.12s ease;
+}
+
+.erp-size-input.has-qty {
+  background-color: #fef3c7 !important;
+  color: #0f172a !important;
+  border-color: #f59e0b !important;
+  font-weight: 800 !important;
+}
+
+.dark .erp-size-input.has-qty {
+  background-color: #451a03 !important;
+  color: #fde047 !important;
+  border-color: #d97706 !important;
+  font-weight: 800 !important;
+}
+
+.erp-size-input:focus {
+  outline: none !important;
+  border-color: #0284c7 !important;
+  background-color: #f0f9ff !important;
+  color: #0f172a !important;
+  box-shadow: 0 0 0 1px #0284c7 !important;
+}
+
+.dark .erp-size-input:focus {
+  border-color: #38bdf8 !important;
+  background-color: #0c4a6e !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 1px #38bdf8 !important;
+}
+
+.erp-statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0 0 3px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.dark .erp-statusbar {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  color: #94a3b8;
+}
+
+
+.form-section,
+.erp-form-section,
+.erp-groupbox.form-section {
+  background-color: rgb(var(--surface-default));
+  border: 1px solid rgb(var(--line-default));
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.form-grid,
+.erp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+.form-grid.form-grid-3,
+.erp-form-grid.form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:where(form, .form-section, .erp-form-section, .erp-workspace, .erp-groupbox, .erp-doc-header, .modal-content, .card):where(:not(.erp-grid, .print-area, .label-sheet)) :where(label):where(:not(:has(input), :has(select), :has(textarea), :has(button))) {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: rgb(var(--label-ink));
+}
+
+:where(form, .form-section, .erp-form-section, .erp-workspace, .erp-groupbox, .erp-doc-header, .modal-content, .card):where(:not(.erp-grid, .print-area, .label-sheet)) :where(input, select, textarea):where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], .erp-cell-input, .erp-size-input, .erp-grid-input, .erp-grid input, table input, table select, table textarea)) {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: rgb(var(--ink-default));
+  background-color: rgb(var(--surface-default));
+  border: 1px solid rgb(var(--line-strong));
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+:where(form, .form-section, .erp-form-section, .erp-workspace, .erp-groupbox, .erp-doc-header, .modal-content, .card):where(:not(.erp-grid, .print-area, .label-sheet)) :where(input, select, textarea):where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], .erp-cell-input, .erp-size-input, .erp-grid-input, .erp-grid input, table input, table select, table textarea)):is(:focus, :focus-visible) {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+:where(form, .form-section, .erp-form-section, .erp-workspace, .erp-groupbox, .erp-doc-header, .modal-content, .card):where(:not(.erp-grid, .print-area, .label-sheet)) :where(input, select, textarea):where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], .erp-cell-input, .erp-size-input, .erp-grid-input, .erp-grid input, table input, table select, table textarea)):is(:disabled, [readonly]) {
+  color: rgb(var(--disabled-ink));
+  background-color: rgb(var(--disabled-bg));
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+}
+
+:where(form, .form-section, .erp-form-section, .erp-workspace, .erp-groupbox, .erp-doc-header, .modal-content, .card):where(:not(.erp-grid, .print-area, .label-sheet)) :where(input, select, textarea):where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], .erp-cell-input, .erp-size-input, .erp-grid-input, .erp-grid input, table input, table select, table textarea)):where([type='number'], [inputmode='numeric'], [inputmode='decimal'], .nums) {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+:where(button, .erp-btn, .btn):where(:not(.erp-grid button, table button, .print-area button, .label-sheet button, .erp-icon-btn)) {
+  font-weight: 500;
+  border-radius: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+:where(div):has(> table:not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt]))):not(:is(.print-area, .print-area *, .prod-print-area, .prod-print-area *, .label-sheet, .label-sheet *, .analytics-print-modal, .analytics-print-modal *, #laundry-printable-report, #laundry-printable-report *, #ticket-print, #ticket-print *, .excel-viewer, .excel-viewer *)) {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.dark :where(div):has(> table:not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt]))) {
+  background-color: #0f172a;
+  border-color: #1e293b;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) :where(th, td) {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-inline-start: 0 !important;
+  border-inline-end: 0 !important;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) thead th, thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  border-top: 0;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: none;
+  backdrop-filter: none;
+  white-space: nowrap;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) thead th, thead > tr > th {
+  background-color: #1e293b;
+  color: #94a3b8;
+  border-bottom-color: #334155;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody td, tfoot td {
+  padding: 10px 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1e293b;
+  background-color: transparent;
+  border-top: 0;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody td, tfoot td {
+  color: #cbd5e1;
+  border-bottom-color: #1e293b;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr {
+  background-color: #ffffff;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr {
+  background-color: #0f172a;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:hover,
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:focus-within {
+  background-color: #f8fafc;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:hover {
+  background-color: #1e293b;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:where(.cursor-pointer, .is-clickable, [role='button']) {
+  cursor: pointer;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:where(.erp-row-selected, .is-selected, [aria-selected='true'], [data-selected='true']),
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:where(.erp-row-selected, .is-selected, [aria-selected='true'], [data-selected='true']) td {
+  background-color: #eff6ff !important;
+  color: #0f172a;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) tbody tr:where(.erp-row-selected, .is-selected, [aria-selected='true'], [data-selected='true']) td {
+  background-color: #172554 !important;
+  color: #dbeafe;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) :where(th, td):where(.data-cell-num, .data-cell-date, .data-cell-actions, [data-align='right'], [align='right']) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) :where(th, td).data-cell-primary {
+  color: #0f172a;
+  font-weight: 500;
+}
+
+:where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) :where(tfoot td) {
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-weight: 600;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 0;
+}
+
+.dark :where(table):not(:is(.po-table, .tsf-table, .weekly-table, .print-area table, .prod-print-area table, .label-sheet table, .analytics-print-modal table, #laundry-printable-report table, #ticket-print table, .excel-viewer table, [data-table-exempt])) :where(tfoot td) {
+  background-color: #1e293b;
+  color: #e2e8f0;
+  border-top-color: #334155;
+}
+
+.data-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  border-width: 1px;
+  border-style: solid;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.data-status-pill--success {
+  background-color: #dcfce7;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.data-status-pill--warning {
+  background-color: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.data-status-pill--danger {
+  background-color: #fee2e2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.data-status-pill--info {
+  background-color: #e0f2fe;
+  border-color: #bae6fd;
+  color: #075985;
+}
+
+.data-status-pill--neutral {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+
+.dark .data-status-pill--success { background-color: #14532d; border-color: #166534; color: #bbf7d0; }
+.dark .data-status-pill--warning { background-color: #78350f; border-color: #92400e; color: #fde68a; }
+.dark .data-status-pill--danger { background-color: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+.dark .data-status-pill--info { background-color: #0c4a6e; border-color: #075985; color: #bae6fd; }
+.dark .data-status-pill--neutral { background-color: #1e293b; border-color: #334155; color: #cbd5e1; }
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #ticket-print,
+  #ticket-print *,
+  .print-area,
+  .print-area *,
+  .prod-print-area,
+  .prod-print-area *,
+  .weekly-sheet-print,
+  .weekly-sheet-print *,
+  #thermal-labels-portal-root,
+  #thermal-labels-portal-root *,
+  #thermal-labels-print-root,
+  #thermal-labels-print-root *,
+  #label-print-batch,
+  #label-print-batch * {
+    visibility: visible !important;
+  }
+  #ticket-print {
+    position: absolute !important;
+    left: 2mm !important;
+    top: 0 !important;
+    width: 275px !important;
+    max-width: calc(100% - 6mm) !important;
+    margin: 0 !important;
+    padding-right: 18px !important;
+    box-sizing: border-box !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    overflow-x: hidden !important;
+  }
+  #ticket-print .flex.justify-between,
+  #ticket-print table {
+    padding-right: 6px !important;
+    box-sizing: border-box !important;
+  }
+  .print-area {
+    position: absolute !important;
+    left: 0;
+    top: 0;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    display: block !important;
+  }
+  .label-sheet {
+    width: 50mm;
+    height: 30mm;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-after: always;
+  }
+  .label-sheet:last-child {
+    page-break-after: auto;
+  }
+}

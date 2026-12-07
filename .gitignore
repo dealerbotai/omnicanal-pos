@@ -1,0 +1,33 @@
+node_modules/
+out/
+dist/
+release/
+*.tsbuildinfo
+*.log
+electron.vite.config.*.mjs
+diag2.txt
+
+.env
+.env.*
+!.env.example
+
+# Bases de datos locales, respaldos y volcados de servidor
+pos.db
+pos.db-*
+*.db-shm
+*.db-wal
+*.db.backup*
+*.db.bak*
+resources/*.db.backup*
+resources/*.db.bak*
+server/db/
+server/data/
+backup/
+scratch/
+
+# Paquetes comprimidos, instaladores y binarios pesados
+*.zip
+server/app-updates/
+server/pocketbase/pocketbase.exe
+server/pocketbase/pb_data/
+server/deploy/COMPLETAR-SERVIDOR.ps1

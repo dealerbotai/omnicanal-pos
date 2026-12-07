@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="30mm" viewBox="0 0 50 30">
+  <defs>
+    <clipPath id="clip-label">
+      <rect x="0" y="0" width="50" height="30" rx="1.2"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#clip-label)">
+    <rect x="0" y="0" width="50" height="30" fill="#ffffff"/>
+
+    <rect x="43.2" y="0" width="6.8" height="21.9" fill="#000000"/>
+    <text x="46.45" y="11.1" font-family="Arial, Helvetica, sans-serif" font-size="3.6" font-weight="700" fill="#ffffff" text-anchor="middle" transform="rotate(-90 46.45 11.1)">12815</text>
+    <text x="46.45" y="25.8" font-family="'Courier New', monospace" font-size="2.1" fill="#000000" text-anchor="middle" transform="rotate(-90 46.45 25.8)">1C2779-019</text>
+
+    <text x="2" y="3.7" font-family="Arial, Helvetica, sans-serif" font-size="2.0" fill="#000000">Piel Canela</text>
+    <text x="2" y="6.0" font-family="Arial, Helvetica, sans-serif" font-size="2.0" fill="#000000">Descanso</text>
+    <text x="2" y="9.6" font-family="Arial, Helvetica, sans-serif" font-size="3.6" font-weight="700" fill="#000000">3954</text>
+
+    <text x="41.8" y="3.7" font-family="Arial, Helvetica, sans-serif" font-size="2.2" font-weight="700" fill="#000000" text-anchor="end">22 - 25&#189;</text>
+    <text x="41.8" y="7.1" font-family="Arial, Helvetica, sans-serif" font-size="1.7" fill="#000000" text-anchor="end">C/ Piel Borrego</text>
+    <text x="41.8" y="9.0" font-family="Arial, Helvetica, sans-serif" font-size="1.7" fill="#000000" text-anchor="end">S/ PU Tutti Negro</text>
+
+    <text x="19" y="20" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#000000" text-anchor="middle">24</text>
+    <text x="2" y="16" font-family="Arial, Helvetica, sans-serif" font-size="2.2" font-weight="700" fill="#000000">Negro</text>
+
+    <g transform="translate(1.8,22.2)" shape-rendering="crispEdges" fill="#000000">
+      <rect x="0.000" y="0" width="0.552" height="5"/>
+      <rect x="0.828" y="0" width="0.276" height="5"/>
+      <rect x="1.655" y="0" width="0.276" height="5"/>
+      <rect x="3.034" y="0" width="0.276" height="5"/>
+      <rect x="3.862" y="0" width="0.828" height="5"/>
+      <rect x="5.241" y="0" width="0.552" height="5"/>
+      <rect x="6.069" y="0" width="0.276" height="5"/>
+      <rect x="7.172" y="0" width="0.276" height="5"/>
+      <rect x="8.276" y="0" width="0.552" height="5"/>
+      <rect x="9.103" y="0" width="0.552" height="5"/>
+      <rect x="10.207" y="0" width="0.828" height="5"/>
+      <rect x="11.586" y="0" width="0.276" height="5"/>
+      <rect x="12.138" y="0" width="0.828" height="5"/>
+      <rect x="13.241" y="0" width="0.552" height="5"/>
+      <rect x="14.069" y="0" width="0.828" height="5"/>
+      <rect x="15.172" y="0" width="0.828" height="5"/>
+      <rect x="16.276" y="0" width="0.552" height="5"/>
+      <rect x="17.103" y="0" width="0.828" height="5"/>
+      <rect x="18.207" y="0" width="0.828" height="5"/>
+      <rect x="19.586" y="0" width="0.276" height="5"/>
+      <rect x="20.138" y="0" width="0.552" height="5"/>
+      <rect x="21.241" y="0" width="0.552" height="5"/>
+      <rect x="22.621" y="0" width="0.276" height="5"/>
+      <rect x="23.172" y="0" width="0.828" height="5"/>
+      <rect x="24.276" y="0" width="0.828" height="5"/>
+      <rect x="25.379" y="0" width="0.276" height="5"/>
+      <rect x="26.207" y="0" width="0.552" height="5"/>
+      <rect x="27.310" y="0" width="0.552" height="5"/>
+      <rect x="28.138" y="0" width="0.828" height="5"/>
+      <rect x="29.241" y="0" width="0.276" height="5"/>
+      <rect x="30.345" y="0" width="0.552" height="5"/>
+      <rect x="31.448" y="0" width="0.276" height="5"/>
+      <rect x="32.276" y="0" width="0.828" height="5"/>
+      <rect x="33.379" y="0" width="0.552" height="5"/>
+      <rect x="34.207" y="0" width="0.828" height="5"/>
+      <rect x="35.862" y="0" width="0.276" height="5"/>
+      <rect x="36.414" y="0" width="0.552" height="5"/>
+      <rect x="37.793" y="0" width="0.828" height="5"/>
+      <rect x="38.897" y="0" width="0.276" height="5"/>
+      <rect x="39.448" y="0" width="0.552" height="5"/>
+    </g>
+    <text x="21.8" y="29.3" font-family="'Courier New', monospace" font-size="2.0" fill="#000000" text-anchor="middle">1C2779R8S4</text>
+
+    <rect x="0.2" y="0.2" width="49.6" height="29.6" rx="1.05" fill="none" stroke="#000000" stroke-width="0.2"/>
+  </g>
+</svg>

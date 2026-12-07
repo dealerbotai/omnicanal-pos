@@ -1,0 +1,142 @@
+[
+  {
+    "path": "app-updates\\latest.yml",
+    "length": 355,
+    "sha256": "3DF1374C1A1577C5C9FA912438C0A888A1BFB0B0ABED7F1DC44A1D5ADEE25D37"
+  },
+  {
+    "path": "app-updates\\Omnicanal POS Setup 0.3.5.exe",
+    "length": 121945297,
+    "sha256": "D9EC54C6F7BECFABBBF857DD04AE199D3F636AF660343C8523864097D6FA1FCA"
+  },
+  {
+    "path": "app-updates\\Omnicanal POS Setup 0.3.5.exe.blockmap",
+    "length": 119748,
+    "sha256": "FB1DD5D2FF9F9FB77F06BFA2DC58043BC0E8C2D2A0AF1576F03FD4F03A02493F"
+  },
+  {
+    "path": "data\\docs.json",
+    "length": 27106404,
+    "sha256": "EE6DCE5BEFB2656EFB9D6AB6401C2BB774E4997292F5F30B0E4872BDB3375FDF"
+  },
+  {
+    "path": "deploy\\Configurar-Funnel-Servidor.cmd",
+    "length": 115,
+    "sha256": "D4B63FA653A4EBFEF3358FD1E233429D35D0B6813137E6C20CC0551735BCED13"
+  },
+  {
+    "path": "deploy\\Configurar-Funnel-Servidor.ps1",
+    "length": 4410,
+    "sha256": "E9DD1EC722920862C6D5304738A27A3712607E2DB3C08FD716EA874585B44211"
+  },
+  {
+    "path": "deploy\\Exportar-Datos-Omnicanal.cmd",
+    "length": 113,
+    "sha256": "AB8D39152783B7BB325740CC874379E094E32578C691CD5D2485AAE862D435AE"
+  },
+  {
+    "path": "deploy\\Exportar-Datos-Omnicanal.ps1",
+    "length": 7570,
+    "sha256": "8FEB4E7873C8548E0C0AE360261ECD804473BFB96397007E635BF85E53C527ED"
+  },
+  {
+    "path": "deploy\\Exportar-Docs-Locales.cmd",
+    "length": 117,
+    "sha256": "82F924D6CC6D571C3354309E2C0EFB4D5F83A3FE23BE8A182FB1B0BACD99C4F3"
+  },
+  {
+    "path": "deploy\\Exportar-Docs-Locales.ps1",
+    "length": 595,
+    "sha256": "4EA88EF5D1A5C0DC6E1CA4EF5E65D92916E621CB807BAE21A1511C32C97D221B"
+  },
+  {
+    "path": "deploy\\Importar-Docs-Locales.cmd",
+    "length": 237,
+    "sha256": "D688352CA503157B3837E70DE84505AE5D223038CA17A0580E0E5A90F9192476"
+  },
+  {
+    "path": "deploy\\Importar-Docs-Locales.ps1",
+    "length": 2218,
+    "sha256": "9F5BE1651C9A853837ED5FC7472FCE8F91F7094ED445B7A8691DF74191A90386"
+  },
+  {
+    "path": "deploy\\Iniciar-Servidor-Tailscale.cmd",
+    "length": 115,
+    "sha256": "5780811A731168696360773199E6688E3DB43F9C9AF5BA72148BEFC58D5952F0"
+  },
+  {
+    "path": "deploy\\Iniciar-Servidor-Tailscale.ps1",
+    "length": 6325,
+    "sha256": "202951FFA47C5B9F658F937B1E10DE6537CEF24D4207370A8EB7BA042F537532"
+  },
+  {
+    "path": "deploy\\Instalar-Desde-Paquete.cmd",
+    "length": 338,
+    "sha256": "17CD950F64EA3AFCD33742635A9B5D2C8A00D14B9ED92728FF58A4A024138335"
+  },
+  {
+    "path": "deploy\\Instalar-Servidor-Tailscale.cmd",
+    "length": 116,
+    "sha256": "4DC05E4F0532C38051B4AB24BBCBF2480DD99E023402658E77D6AA757CA1F183"
+  },
+  {
+    "path": "deploy\\Instalar-Servidor-Tailscale.ps1",
+    "length": 12467,
+    "sha256": "AD343DA36120E0FDF9D8EDC5AB38D490627B3CC79E446A4FF36BA217E772B73C"
+  },
+  {
+    "path": "deploy\\Instalar-Sync-Updates-Servidor.cmd",
+    "length": 119,
+    "sha256": "55F49C1BC00D9D88175E75D1A624FF528A406FF1F603C4F1F279EBE8937E6805"
+  },
+  {
+    "path": "deploy\\Instalar-Sync-Updates-Servidor.ps1",
+    "length": 1755,
+    "sha256": "EEE5CDE04B906D49DDA101E422FC2CF565752E6228A916223E9D78585CC14B25"
+  },
+  {
+    "path": "deploy\\Publicar-Updates.cmd",
+    "length": 105,
+    "sha256": "7C3BB77454120E85F42D91B075D54F1F650517E6052FCBE816F4F5954C04A4BD"
+  },
+  {
+    "path": "deploy\\Publicar-Updates.ps1",
+    "length": 1601,
+    "sha256": "222FD3C435A578777C7A28CDC8C1B1169848516EA575EF7CF846730B7A4578C4"
+  },
+  {
+    "path": "deploy\\Sincronizar-Updates-Desde-GitHub.cmd",
+    "length": 109,
+    "sha256": "27583E5C35CEC2B0CD8A501A6376EDCE268A39056213BD1AD934BA541156A966"
+  },
+  {
+    "path": "deploy\\Sincronizar-Updates-Desde-GitHub.ps1",
+    "length": 4521,
+    "sha256": "43DA007A152984A8EDB39902A43921071994CD94DCD2CE0842C9A1E661730911"
+  },
+  {
+    "path": "Iniciar-Servidor.cmd",
+    "length": 716,
+    "sha256": "0600F9C6829BA853A54D4CE956284D7F1D5AC4B6750110628DE4678E95DA1F37"
+  },
+  {
+    "path": "migrate-from-supabase.js",
+    "length": 7647,
+    "sha256": "515A5213FC1EFF8545C999A57C7352115ED54CF70F3787356629EDD24EB322C1"
+  },
+  {
+    "path": "omnicanal-server.js",
+    "length": 9602,
+    "sha256": "20DFBB6799E35D7C361BDAD061EDE7FFB69CDA00698990A56B77AF04223BBB93"
+  },
+  {
+    "path": "server\\migrate-from-supabase.js",
+    "length": 7647,
+    "sha256": "515A5213FC1EFF8545C999A57C7352115ED54CF70F3787356629EDD24EB322C1"
+  },
+  {
+    "path": "server\\omnicanal-server.js",
+    "length": 9602,
+    "sha256": "20DFBB6799E35D7C361BDAD061EDE7FFB69CDA00698990A56B77AF04223BBB93"
+  }
+]

@@ -1,0 +1,15 @@
+﻿Reporte de ventas
+Rango,2026-10-02 a 2026-10-08
+
+Resumen
+Tickets,Pagados,Anulados,Subtotal,IVA,Total,TicketPromedio
+7,6,1,5995.00,0.00,5995.00,999.17
+
+Por forma de pago
+Forma,Tickets,Total
+Efectivo,5,5995.00
+Tarjeta,1,0.00
+
+Por dia
+Dia,Tickets,Total
+2026-10-08,6,5995.00

@@ -1,0 +1,11 @@
+import sqlite3, os
+db_path = os.path.join(os.environ['APPDATA'], 'eskinboots-pos', 'pos.db')
+con = sqlite3.connect(db_path)
+cur = con.cursor()
+cur.execute("SELECT count(*) FROM production_orders WHERE tenant_id='eskinboots'")
+print("Current production_orders count:", cur.fetchone()[0])
+cur.execute("SELECT count(*) FROM production_order_items WHERE tenant_id='eskinboots'")
+print("Current production_order_items count:", cur.fetchone()[0])
+cur.execute("SELECT count(*) FROM products WHERE tenant_id='eskinboots'")
+print("Current products count:", cur.fetchone()[0])
+con.close()

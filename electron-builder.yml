@@ -1,0 +1,34 @@
+appId: com.omnicanal.pos
+productName: Omnicanal POS
+directories:
+  buildResources: build
+  output: dist
+publish:
+  provider: generic
+  url: http://100.87.226.30:4580/app-updates/
+files:
+  - 'out/**/*'
+  - 'resources/**/*'
+asarUnpack:
+  - 'resources/**/*'
+  - '**/*.node'
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  icon: build
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  icon: build/icon.icns
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

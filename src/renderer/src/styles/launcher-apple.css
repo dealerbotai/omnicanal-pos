@@ -1,0 +1,342 @@
+/* ============================================================
+   Launcher estilo Apple (macOS / iPadOS): cristal esmerilado,
+   squircles, chips pastel y segmented control.
+   Todo vive bajo .apple-launcher para no afectar otras pantallas.
+   ============================================================ */
+
+.apple-launcher {
+  --apl-text: #1d1d1f;
+  --apl-text-2: #6e6e73;
+  --apl-blue: #0a84ff;
+  --apl-glass: rgba(255, 255, 255, 0.62);
+  --apl-glass-strong: rgba(255, 255, 255, 0.78);
+  --apl-border: rgba(255, 255, 255, 0.75);
+  --apl-hair: rgba(60, 60, 67, 0.14);
+  --apl-shadow: 0 1px 1px rgba(0, 0, 0, 0.03), 0 8px 24px -6px rgba(31, 41, 80, 0.14),
+    0 24px 48px -20px rgba(31, 41, 80, 0.16);
+  --apl-shadow-hover: 0 2px 2px rgba(0, 0, 0, 0.04), 0 14px 32px -6px rgba(31, 41, 80, 0.2),
+    0 34px 60px -24px rgba(31, 41, 80, 0.24);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter Variable',
+    'Inter', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--apl-text);
+  background: radial-gradient(circle at 20% 20%, #dbeafe 0%, #bfdbfe 25%, #e2e8f0 60%, #94a3b8 100%);
+  background-attachment: fixed;
+}
+
+.dark .apple-launcher {
+  --apl-text: #f5f5f7;
+  --apl-text-2: #a1a1a6;
+  --apl-glass: rgba(44, 46, 56, 0.55);
+  --apl-glass-strong: rgba(58, 60, 72, 0.7);
+  --apl-border: rgba(255, 255, 255, 0.1);
+  --apl-hair: rgba(255, 255, 255, 0.12);
+  --apl-shadow: 0 1px 1px rgba(0, 0, 0, 0.2), 0 10px 28px -8px rgba(0, 0, 0, 0.5);
+  --apl-shadow-hover: 0 2px 2px rgba(0, 0, 0, 0.25), 0 18px 38px -8px rgba(0, 0, 0, 0.6);
+  background:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(40, 80, 170, 0.55), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 5%, rgba(70, 60, 150, 0.45), transparent 60%),
+    radial-gradient(48rem 40rem at 70% 105%, rgba(30, 90, 120, 0.45), transparent 60%),
+    linear-gradient(160deg, #14161d 0%, #191c26 50%, #11131a 100%);
+}
+
+/* ---------- Cristal esmerilado ---------- */
+.apple-launcher .apl-glass {
+  background: var(--apl-glass);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 0.5px solid var(--apl-border);
+  box-shadow: var(--apl-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border-radius: 22px;
+}
+.dark .apple-launcher .apl-glass {
+  box-shadow: var(--apl-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ---------- Barra superior estilo ventana macOS ---------- */
+.apple-launcher .apl-header {
+  background: var(--apl-glass-strong);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  backdrop-filter: saturate(180%) blur(30px);
+  border-bottom: 0.5px solid var(--apl-hair);
+  color: var(--apl-text);
+}
+.apple-launcher .apl-header [class*='text-white'],
+.apple-launcher .apl-header [class*='text-slate-100'],
+.apple-launcher .apl-header [class*='text-slate-200'] {
+  color: var(--apl-text) !important;
+}
+.apple-launcher .apl-header [class*='text-slate-300'],
+.apple-launcher .apl-header [class*='text-slate-400'] {
+  color: var(--apl-text-2) !important;
+}
+.apple-launcher .apl-header [class*='bg-slate-800'],
+.apple-launcher .apl-header [class*='bg-slate-900'] {
+  background: rgba(120, 120, 128, 0.12) !important;
+  border-color: transparent !important;
+  border-radius: 999px !important;
+}
+.apple-launcher .apl-header [class*='bg-slate-800']:hover {
+  background: rgba(120, 120, 128, 0.2) !important;
+}
+.apple-launcher .apl-header [class*='border-slate-800'] {
+  border-color: var(--apl-hair) !important;
+}
+
+.apple-launcher .apl-traffic {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-right: 6px;
+}
+.apple-launcher .apl-traffic i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: block;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+.apple-launcher .apl-traffic i:nth-child(1) { background: #ff5f57; }
+.apple-launcher .apl-traffic i:nth-child(2) { background: #febc2e; }
+.apple-launcher .apl-traffic i:nth-child(3) { background: #28c840; }
+
+/* ---------- Tarjetas de estadísticas ---------- */
+.apple-launcher .apl-stat {
+  display: block;
+  padding: 16px 18px;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
+}
+.apple-launcher .apl-stat:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--apl-shadow-hover), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.apple-launcher .apl-stat > div:first-child {
+  color: var(--apl-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.apple-launcher .apl-stat > div:first-child svg {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 9px;
+  color: #fff !important;
+  stroke-width: 2;
+}
+.apple-launcher .apl-stat:nth-child(1) > div:first-child svg { background: linear-gradient(145deg, #4da3ff, #0a84ff); }
+.apple-launcher .apl-stat:nth-child(2) > div:first-child svg { background: linear-gradient(145deg, #8e8bff, #5e5ce6); }
+.apple-launcher .apl-stat:nth-child(3) > div:first-child svg { background: linear-gradient(145deg, #ffb340, #ff9f0a); }
+.apple-launcher .apl-stat:nth-child(4) > div:first-child svg { background: linear-gradient(145deg, #5fe07f, #30d158); }
+.apple-launcher .apl-stat p:nth-of-type(1) {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--apl-text);
+  margin-top: 8px;
+}
+.apple-launcher .apl-stat p:nth-of-type(2) {
+  color: var(--apl-text-2);
+  font-size: 12px;
+}
+
+/* ---------- Panel de búsqueda ---------- */
+.apple-launcher .apl-panel {
+  padding: 18px 20px;
+}
+.apple-launcher .apl-panel h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--apl-text);
+}
+.apple-launcher .apl-panel p {
+  color: var(--apl-text-2);
+}
+.apple-launcher .apl-search {
+  height: 38px !important;
+  border-radius: 12px !important;
+  background: rgba(120, 120, 128, 0.12) !important;
+  border: 0.5px solid transparent !important;
+  color: var(--apl-text) !important;
+  font-size: 13px !important;
+  transition: box-shadow 0.2s, background 0.2s;
+}
+.apple-launcher .apl-search:focus {
+  background: var(--apl-glass-strong) !important;
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.25) !important;
+  border-color: rgba(10, 132, 255, 0.6) !important;
+}
+.apple-launcher .apl-kbd {
+  background: rgba(120, 120, 128, 0.16) !important;
+  color: var(--apl-text-2) !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  font-family: -apple-system, 'SF Pro Text', 'Inter', sans-serif !important;
+  font-size: 11px !important;
+}
+
+/* ---------- Segmented control / píldoras ---------- */
+.apple-launcher .apl-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--apl-hair);
+}
+.apple-launcher .apl-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--apl-text-2);
+  background: rgba(120, 120, 128, 0.1);
+  border: 0.5px solid var(--apl-hair);
+  transition: all 0.2s;
+  cursor: pointer;
+}
+.apple-launcher .apl-pill:hover {
+  background: rgba(120, 120, 128, 0.18);
+  color: var(--apl-text);
+}
+.apple-launcher .apl-pill[data-active='true'] {
+  background: var(--apl-blue);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.4);
+}
+
+/* ---------- Tarjetas de módulos ---------- */
+.apple-launcher .apl-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  padding: 18px;
+  min-height: 176px;
+  cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.28s;
+}
+.apple-launcher .apl-card:hover {
+  transform: translateY(-3px) scale(1.01);
+  box-shadow: var(--apl-shadow-hover), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.apple-launcher .apl-card:active {
+  transform: scale(0.985);
+}
+.apple-launcher .apl-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.35), var(--apl-shadow);
+}
+
+.apple-launcher .apl-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px; /* squircle tipo icono iOS */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px var(--apl-tone-shadow, rgba(10, 132, 255, 0.5)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: var(--apl-tone, linear-gradient(145deg, #4da3ff, #0a84ff));
+}
+.apple-launcher .apl-icon svg {
+  stroke-width: 1.6;
+}
+.apple-launcher .apl-icon[data-tone='blue']   { --apl-tone: linear-gradient(145deg, #4da3ff, #0a84ff); --apl-tone-shadow: rgba(10, 132, 255, 0.5); }
+.apple-launcher .apl-icon[data-tone='indigo'] { --apl-tone: linear-gradient(145deg, #8e8bff, #5e5ce6); --apl-tone-shadow: rgba(94, 92, 230, 0.5); }
+.apple-launcher .apl-icon[data-tone='purple'] { --apl-tone: linear-gradient(145deg, #d58bf5, #bf5af2); --apl-tone-shadow: rgba(191, 90, 242, 0.5); }
+.apple-launcher .apl-icon[data-tone='orange'] { --apl-tone: linear-gradient(145deg, #ffb340, #ff9f0a); --apl-tone-shadow: rgba(255, 159, 10, 0.5); }
+.apple-launcher .apl-icon[data-tone='green']  { --apl-tone: linear-gradient(145deg, #5fe07f, #30d158); --apl-tone-shadow: rgba(48, 209, 88, 0.45); }
+.apple-launcher .apl-icon[data-tone='pink']   { --apl-tone: linear-gradient(145deg, #ff7a98, #ff375f); --apl-tone-shadow: rgba(255, 55, 95, 0.45); }
+.apple-launcher .apl-icon[data-tone='teal']   { --apl-tone: linear-gradient(145deg, #6bdcf0, #32ade6); --apl-tone-shadow: rgba(50, 173, 230, 0.45); }
+.apple-launcher .apl-icon[data-tone='gray']   { --apl-tone: linear-gradient(145deg, #a2a2a8, #6e6e73); --apl-tone-shadow: rgba(110, 110, 115, 0.4); }
+
+.apple-launcher .apl-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(120, 120, 128, 0.14);
+  color: var(--apl-text-2);
+}
+.apple-launcher .apl-chip[data-tone='brand']   { background: rgba(10, 132, 255, 0.14); color: #0a6ee0; }
+.apple-launcher .apl-chip[data-tone='success'] { background: rgba(48, 209, 88, 0.16); color: #1c8a3c; }
+.apple-launcher .apl-chip[data-tone='warning'] { background: rgba(255, 159, 10, 0.18); color: #b86e00; }
+.dark .apple-launcher .apl-chip[data-tone='brand']   { color: #64b5ff; }
+.dark .apple-launcher .apl-chip[data-tone='success'] { color: #5fe07f; }
+.dark .apple-launcher .apl-chip[data-tone='warning'] { color: #ffc04d; }
+.apple-launcher .apl-chip-key {
+  font-family: ui-rounded, 'SF Pro Rounded', -apple-system, 'Inter', sans-serif;
+  background: rgba(120, 120, 128, 0.12);
+  color: var(--apl-text-2);
+}
+
+.apple-launcher .apl-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--apl-text);
+  margin-top: 4px;
+}
+.apple-launcher .apl-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--apl-text-2);
+  margin-top: 4px;
+}
+.apple-launcher .apl-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--apl-blue);
+}
+.apple-launcher .apl-link svg {
+  stroke-width: 2.4;
+  transition: transform 0.2s;
+}
+.apple-launcher .apl-card:hover .apl-link svg {
+  transform: translateX(3px);
+}
+
+/* Accesos directos adicionales y pie de página */
+.apple-launcher .apl-extra {
+  padding: 16px 18px;
+}
+.apple-launcher .apl-extra a {
+  background: rgba(120, 120, 128, 0.1) !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  color: var(--apl-text) !important;
+}
+.apple-launcher .apl-extra a:hover {
+  background: rgba(10, 132, 255, 0.14) !important;
+}
+.apple-launcher .apl-footer {
+  background: var(--apl-glass) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border-top: 0.5px solid var(--apl-hair) !important;
+  color: var(--apl-text-2) !important;
+}
+.apple-launcher .apl-footer strong {
+  color: var(--apl-text) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-launcher .apl-card,
+  .apple-launcher .apl-stat,
+  .apple-launcher .apl-link svg {
+    transition: none;
+  }
+}

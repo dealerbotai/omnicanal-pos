@@ -1,0 +1,231 @@
+============================================================
+ SERVIDOR OMNICANAL - POCKETBASE (SINCRONIZACION REAL)
+ Equipo servidor: 100.87.226.30  /  Puerto: 4580
+============================================================
+
+POR QUE ESTOS PASOS
+- El error "PocketBase DELTA error (404): Ruta no encontrada en
+  Servidor Propio: /api/omnicanal/delta" significa que en el puerto
+  4580 esta corriendo el servidor VIEJO omnicanal-server.js, no
+  PocketBase.
+- Con el servidor viejo:
+    * /api/omnicanal/delta y /api/omnicanal/licenses no existen.
+    * La sincronizacion queda pendiente.
+    * Otra terminal no puede iniciar sesion con tu usuario porque
+      no puede bajar usuarios/licencias.
+- La solucion es instalar PocketBase en el puerto 4580. El instalador
+  de PocketBase detiene y elimina el servidor viejo automaticamente.
+
+IMPORTANTE
+- Ejecuta todo en el SERVIDOR, en PowerShell COMO ADMINISTRADOR.
+- Se hace UNA SOLA VEZ. Luego arranca solo en cada reinicio.
+- NO vuelvas a ejecutar Instalar-Servidor-Tailscale.ps1 (ese es el
+  servidor viejo y es justo lo que causa el 404).
+- No borres C:\OmnicanalServer\data, botas ni app-updates.
+  El instalador de PocketBase copia app-updates y botas a
+  C:\OmnicanalPocketBase\pb_public.
+
+
+------------------------------------------------------------
+PASO 1. COPIAR AL SERVIDOR
+------------------------------------------------------------
+Copia estas dos carpetas al servidor, por ejemplo a C:\OmnicanalSetup:
+
+    C:\OmnicanalSetup\deploy
+    C:\OmnicanalSetup\pocketbase
+
+(En el ZIP OmnicanalServer-Deploy.zip vienen incluidas: deploy\ y pocketbase\)
+
+Si ya tenias una copia anterior en esa carpeta, SOBRESCRIBE todo con el
+ZIP nuevo. Para confirmar que quedo la version correcta:
+
+    Select-String -Path "C:\OmnicanalSetup\deploy\Verificar-Servidor.ps1" `
+      -Pattern "Reiniciando PocketBase bajo la tarea"
+
+    Select-String -Path "C:\OmnicanalSetup\pocketbase\Instalar-PocketBase-Tailscale.ps1" `
+      -Pattern "mediante la tarea"
+
+Ambos comandos deben devolver al menos una linea. Si no devuelven nada,
+sigues con los scripts viejos y la tarea quedara en Ready.
+
+
+------------------------------------------------------------
+PASO 2. ABRIR POWERSHELL COMO ADMINISTRADOR EN EL SERVIDOR
+------------------------------------------------------------
+    hostname
+    tailscale ip -4
+
+Debe mostrar la IP 100.87.226.30 (o una 100.x.x.x).
+
+
+------------------------------------------------------------
+PASO 3. INSTALAR POCKETBASE (REEMPLAZA AL SERVIDOR VIEJO)
+------------------------------------------------------------
+Ejecuta (ajusta C:\OmnicanalSetup si copiaste en otra ruta):
+
+    # Leer el token actual para no perderlo (si existe el servidor viejo)
+    $token = ''
+    if (Test-Path 'C:\OmnicanalServer\config.json') {
+      $token = (Get-Content 'C:\OmnicanalServer\config.json' -Raw | ConvertFrom-Json).token
+    }
+
+    powershell -NoProfile -ExecutionPolicy Bypass `
+      -File "C:\OmnicanalSetup\pocketbase\Instalar-PocketBase-Tailscale.ps1" `
+      -Token $token
+
+El script:
+  - pide permisos de Administrador si hace falta,
+  - detiene y elimina las tareas viejas:
+        Omnicanal Tailscale Server
+        Omnicanal Updates Sync
+  - cierra omnicanal-server.js y libera el puerto 4580,
+  - instala PocketBase en C:\OmnicanalPocketBase,
+  - copia app-updates y botas a pb_public (si existen),
+  - registra la tarea "Omnicanal PocketBase Server" al ARRANQUE
+    como usuario SYSTEM (sin necesidad de iniciar sesion),
+  - inicia PocketBase y activa Tailscale Funnel en el puerto 4580,
+  - valida que responda mode = "pocketbase".
+
+Si el token esta vacio, PocketBase aceptara peticiones sin token.
+Es preferible usar el mismo token que tenias.
+
+
+------------------------------------------------------------
+PASO 4. COMPROBAR QUE AHORA SI ES POCKETBASE
+------------------------------------------------------------
+    Invoke-RestMethod http://127.0.0.1:4580/api/sync/ping
+
+Debe responder:  mode: "pocketbase"   (NO "own_server")
+
+Comprobar la ruta que antes daba 404:
+
+    try {
+      Invoke-WebRequest http://127.0.0.1:4580/api/omnicanal/delta -UseBasicParsing
+    } catch {
+      "HTTP " + [int]$_.Exception.Response.StatusCode
+    }
+
+Debe dar HTTP 400 (porque falta licenseKey) o 200.
+Si da 404, PocketBase no cargo los hooks: revisa
+C:\OmnicanalPocketBase\pb_hooks\omnicanal_sync.pb.js
+
+Comprobar licencias:
+
+    Invoke-RestMethod http://127.0.0.1:4580/api/omnicanal/licenses
+
+Debe responder ok: true e items: [...]
+
+
+------------------------------------------------------------
+PASO 5. VERIFICAR TODO CON UN CLIC (Y REPARAR SI HACE FALTA)
+------------------------------------------------------------
+    powershell -NoProfile -ExecutionPolicy Bypass `
+      -File "C:\OmnicanalSetup\deploy\Verificar-Servidor.ps1" `
+      -InstallDir 'C:\OmnicanalPocketBase' -Token $token -Repair
+
+Debe terminar en: RESULTADO: TODO OK
+El -Repair levanta la tarea de PocketBase (o el proceso) si esta caido.
+
+
+------------------------------------------------------------
+PASO 6. TERMINALES (INCLUIDA LA QUE NO PODIA ENTRAR)
+------------------------------------------------------------
+En CADA terminal, en Sincronizacion:
+
+    URL principal: http://100.87.226.30:4580
+    (o la URL de Funnel si no tiene Tailscale)
+    Token: el mismo que configuraste en PocketBase
+
+Luego:
+    1. "Probar conexion"  -> debe decir PocketBase / conectado.
+    2. "Sincronizar deltas" o "Resincronizar todo".
+
+Flujo normal:
+  - La terminal que TIENE tus datos (esta maquina) sube usuarios,
+    licencias, inventario, etc. a PocketBase.
+  - La OTRA terminal baja los usuarios y licencias al sincronizar.
+  - Despues de eso ya podras iniciar sesion con tu usuario en la
+    otra terminal.
+
+Si la otra terminal sigue sin bajar usuarios:
+  - Revisa que use la MISMA URL y el MISMO token.
+  - Pulsa "Resincronizar todo" en esa terminal.
+  - Verifica que el ping diga mode: "pocketbase".
+
+
+------------------------------------------------------------
+PASO 7. PRUEBA DEFINITIVA DE REINICIO
+------------------------------------------------------------
+1. Reinicia el servidor.
+2. NO inicies sesion.
+3. Desde otra terminal con Tailscale:
+
+    Invoke-RestMethod http://100.87.226.30:4580/api/sync/ping
+
+4. O desde cualquier PC con la URL de Funnel:
+
+    $f = 'https://desktop-d7sa38d.tailc35b6f.ts.net'
+    Invoke-RestMethod "$f/api/sync/ping" `
+      -Headers @{ 'x-bridge-token' = '<TU_TOKEN>' }
+
+Debe responder ok: true y mode: "pocketbase" sin haber iniciado
+sesion. Eso confirma que todo arranca solo.
+
+
+------------------------------------------------------------
+OPCION: CONECTAR SIN TOKEN (SOLO RED PRIVADA)
+------------------------------------------------------------
+Se puede dejar PocketBase sin token para que las terminales se
+conecten solo con la URL. PERO con Funnel activo es peligroso:
+cualquiera con la URL publica podria leer/escribir datos, listar
+licencias y ejecutar reset-license.
+
+Si aun asi lo quieres (recomendado solo si desactivas Funnel y usas
+solo Tailscale/LAN):
+
+    # En el servidor, borra el token y reinicia PocketBase
+    powershell -NoProfile -ExecutionPolicy Bypass `
+      -File "C:\OmnicanalSetup\pocketbase\Instalar-PocketBase-Tailscale.ps1" `
+      -NoToken
+
+    # Debe responder SIN cabecera de token:
+    Invoke-RestMethod http://127.0.0.1:4580/api/sync/ping
+
+En cada terminal deja el campo Token VACIO y usa la URL:
+    http://100.87.226.30:4580        (con Tailscale)
+    http://192.168.100.22:4580       (misma LAN)
+
+Si necesitas Funnel (terminales sin Tailscale), NO lo dejes sin token.
+Alternativa recomendada: configura un token fijo y precargalo una vez
+en cada terminal; luego nadie tiene que escribirlo de nuevo.
+
+
+
+    Get-ScheduledTask -TaskName 'Omnicanal PocketBase Server' | Select TaskName,State
+    Get-Process pocketbase -ErrorAction SilentlyContinue | Select Id,Path
+    Get-NetTCPConnection -LocalPort 4580 -State Listen -ErrorAction SilentlyContinue
+    Get-Content C:\OmnicanalPocketBase\pocketbase.log -Tail 40
+    tailscale status
+    tailscale funnel status
+    Get-NetFirewallRule -DisplayName 'Omnicanal PocketBase*' | Select DisplayName,Enabled
+
+Errores:
+- HTTP 404 en /api/omnicanal/delta -> sigues con el servidor viejo o
+  faltan los hooks. Reejecuta el instalador de PocketBase.
+- HTTP 401 -> el token de la terminal no coincide con PocketBase.
+- 502 por Funnel -> PocketBase no esta corriendo. Usa -Repair.
+- mode: "own_server" -> el puerto 4580 lo tiene omnicanal-server.js.
+  Deten la tarea "Omnicanal Tailscale Server" y ejecuta PocketBase.
+
+
+------------------------------------------------------------
+RESUMEN
+------------------------------------------------------------
+1. Copiar deploy y server\pocketbase al servidor
+2. Ejecutar Instalar-PocketBase-Tailscale.ps1 -Token $token
+3. Comprobar mode: "pocketbase" y /api/omnicanal/delta (400, NO 404)
+4. Ejecutar Verificar-Servidor.ps1 -Repair
+5. En terminales: misma URL + token, sincronizar
+6. Reiniciar sin login y comprobar ping
+
+============================================================
