@@ -27,6 +27,8 @@ import {
   resolveSalePaymentLabel
 } from '@shared/domain/sales'
 import type { SaleSummaryRow } from '@shared/types/contracts/sales.contract'
+import type { CreatedSaleResult } from '@shared/types/contracts/sales.contract'
+import type { CodiChargeDto } from '@shared/types/contracts/codi.contract'
 import {
   Alert,
   Badge,
@@ -60,6 +62,7 @@ import {
   type PosCustomerOption
 } from '../components/pos/PaymentModal'
 import { VariantModal, type Variant } from '../components/pos/VariantModal'
+import { CodiPaymentModal } from '../components/pos/CodiPaymentModal'
 import { TicketModal, type TicketSale } from '../components/pos/TicketModal'
 
 type Product = {
@@ -166,6 +169,12 @@ export function PosPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [payError, setPayError] = useState('')
   const [charging, setCharging] = useState(false)
+
+  // CobroDirecto (CoDi vía pey): el QR se genera antes de crear la venta.
+  const [codiOpen, setCodiOpen] = useState(false)
+  const [codiCharge, setCodiCharge] = useState<CodiChargeDto | null>(null)
+  const [codiError, setCodiError] = useState('')
+  const [registeringCodiSale, setRegisteringCodiSale] = useState(false)
 
   const [ticket, setTicket] = useState<TicketSale | null>(null)
   const [ticketOpen, setTicketOpen] = useState(false)
@@ -447,6 +456,9 @@ export function PosPage() {
     setCart((prev) => prev.map((l) => (l.key === key ? { ...l, qty: next } : l)))
   }
 
+  const addToCartRef = useRef(addToCart)
+  addToCartRef.current = addToCart
+
   const addByCode = useCallback(
     async (code: string) => {
       const clean = (code || '').trim()
@@ -466,16 +478,66 @@ export function PosPage() {
           setError(`Ningún producto coincide con el código ${clean}`)
           return
         }
-        addToCart(exact)
+        addToCartRef.current(exact)
       } catch (e) {
         setError(errMessage(e))
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [warehouseId, cart]
+    [warehouseId]
   )
 
-  useBarcodeScanner({ onScan: (code) => void addByCode(code) })
+  const handleBarcodeScan = useCallback(
+    (code: string) => {
+      void addByCode(code)
+    },
+    [addByCode]
+  )
+
+  useBarcodeScanner({ onScan: handleBarcodeScan })
+
+  /** Post-venta común: toast, ticket, limpieza del carrito y recargas. */
+  async function handleSaleCreated(res: CreatedSaleResult) {
+    setCheckoutOpen(false)
+    setCodiOpen(false)
+    setCodiCharge(null)
+    setCart([])
+    const summaryMsg = res.isCredit
+      ? `Folio ${res.saleNumber} a crédito (${res.creditDays}d) · Saldo: ${money(res.balanceDue)}`
+      : `Folio ${res.saleNumber} cobrado por ${money(res.totalAmount)}`
+    toast.success('Venta registrada', summaryMsg)
+    setTicket({
+      saleNumber: res.saleNumber,
+      soldAt: res.soldAt ?? null,
+      warehouseCode: warehouseId,
+      items: (res.items || []).map((i: any) => ({
+        name: i.name,
+        qty: i.qty,
+        priceUnit: i.price,
+        lineTotal: i.lineTotal,
+        sku: i.sku,
+        isClearance: i.isClearance
+      })),
+      payments: res.payments || [],
+      subtotal: res.subtotal,
+      discountPercent: res.discountPercent,
+      discountAmount: res.discountAmount,
+      taxAmount: res.taxAmount,
+      totalAmount: res.totalAmount,
+      cashReceived: res.cashReceived,
+      changeAmount: res.changeAmount,
+      isCredit: res.isCredit,
+      creditDays: res.creditDays,
+      dueAt: res.dueAt,
+      paidAmount: res.paidAmount,
+      balanceDue: res.balanceDue,
+      customerName: res.customerName,
+      customerCode: res.customerCode,
+      customerTier: res.customerTier,
+      status: res.status
+    })
+    setTicketOpen(true)
+    await Promise.all([loadRecent(), searchProducts(query), loadCustomersAndCreditConfig()])
+  }
 
   async function confirmPayment(payload: CheckoutConfirmPayload) {
     if (cart.length === 0 || charging) return
@@ -498,48 +560,60 @@ export function PosPage() {
           priceUnit: l.price
         }))
       })
-      setCheckoutOpen(false)
-      setCart([])
-      const summaryMsg = res.isCredit
-        ? `Folio ${res.saleNumber} a crédito (${res.creditDays}d) · Saldo: ${money(res.balanceDue)}`
-        : `Folio ${res.saleNumber} cobrado por ${money(res.totalAmount)}`
-      toast.success('Venta registrada', summaryMsg)
-      setTicket({
-        saleNumber: res.saleNumber,
-        soldAt: res.soldAt ?? null,
-        warehouseCode: warehouseId,
-        items: (res.items || []).map((i: any) => ({
-          name: i.name,
-          qty: i.qty,
-          priceUnit: i.price,
-          lineTotal: i.lineTotal,
-          sku: i.sku,
-          isClearance: i.isClearance
-        })),
-        payments: res.payments || [],
-        subtotal: res.subtotal,
-        discountPercent: res.discountPercent,
-        discountAmount: res.discountAmount,
-        taxAmount: res.taxAmount,
-        totalAmount: res.totalAmount,
-        cashReceived: res.cashReceived,
-        changeAmount: res.changeAmount,
-        isCredit: res.isCredit,
-        creditDays: res.creditDays,
-        dueAt: res.dueAt,
-        paidAmount: res.paidAmount,
-        balanceDue: res.balanceDue,
-        customerName: res.customerName,
-        customerCode: res.customerCode,
-        customerTier: res.customerTier,
-        status: res.status
-      })
-      setTicketOpen(true)
-      await Promise.all([loadRecent(), searchProducts(query), loadCustomersAndCreditConfig()])
+      await handleSaleCreated(res)
     } catch (e) {
       setPayError(errMessage(e))
     } finally {
       setCharging(false)
+    }
+  }
+
+  /** CobroDirecto: genera el QR CoDi por el total del carrito. La venta se
+   *  crea solo cuando el pago queda confirmado (ver confirmCodiSale). */
+  async function openCodiCheckout(amount: number) {
+    if (cart.length === 0) return
+    setCodiError('')
+    try {
+      const charge = await window.posApi.codi.createCharge({
+        tenantId: TENANT_ID,
+        amount,
+        concept: 'Venta POS · CobroDirecto'
+      })
+      setCodiCharge(charge)
+      setCheckoutOpen(false)
+      setCodiOpen(true)
+    } catch (e) {
+      setPayError(errMessage(e))
+    }
+  }
+
+  /** CobroDirecto: registra la venta con el pago CoDi ya confirmado. */
+  async function confirmCodiSale(charge: CodiChargeDto) {
+    if (cart.length === 0 || registeringCodiSale) return
+    setRegisteringCodiSale(true)
+    setCodiError('')
+    try {
+      const res = await window.posApi.codi.confirmSale({
+        tenantId: TENANT_ID,
+        chargeId: charge.id,
+        sale: {
+          tenantId: TENANT_ID,
+          warehouseId,
+          customerId: selectedCustomerId,
+          discountPercent,
+          items: cart.map((l) => ({
+            productId: l.productId,
+            variantId: l.variantId,
+            qty: l.qty,
+            priceUnit: l.price
+          }))
+        }
+      })
+      await handleSaleCreated(res)
+    } catch (e) {
+      setCodiError(errMessage(e))
+    } finally {
+      setRegisteringCodiSale(false)
     }
   }
 
@@ -1368,8 +1442,21 @@ export function PosPage() {
         onSelectCustomer={(id) => handleSelectCustomer(id)}
         onClose={() => setCheckoutOpen(false)}
         onConfirm={(payload) => void confirmPayment(payload)}
+        onCodi={(payload) => void openCodiCheckout(payload.amount)}
         submitting={charging}
         error={payError}
+      />
+
+      <CodiPaymentModal
+        open={codiOpen}
+        tenantId={TENANT_ID}
+        charge={codiCharge}
+        onChargeUpdate={setCodiCharge}
+        onClose={() => setCodiOpen(false)}
+        onNewCharge={() => void openCodiCheckout(total)}
+        onRegisterSale={(charge) => void confirmCodiSale(charge)}
+        registeringSale={registeringCodiSale}
+        error={codiError}
       />
 
       <TicketModal open={ticketOpen} onClose={() => setTicketOpen(false)} sale={ticket} loading={ticketLoading} />

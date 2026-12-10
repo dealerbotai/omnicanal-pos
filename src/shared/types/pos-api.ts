@@ -19,6 +19,7 @@ import type {
   AuthApiContract,
   BiometricApiContract,
   ChannelsApiContract,
+  CodiApiContract,
   CustomersApiContract,
   ExportDataApiContract,
   HrApiContract,
@@ -29,6 +30,7 @@ import type {
   LicensesApiContract,
   OwnServerConfigInfo,
   PosRealtimeChannel,
+  PosRealtimeEventPayloadMap,
   ProductionApiContract,
   ProductsApiContract,
   PurchasesApiContract,
@@ -43,7 +45,8 @@ import type {
   TechnicalSheetsApiContract,
   TransfersApiContract,
   UpdaterApiContract,
-  WarehousesApiContract
+  WarehousesApiContract,
+  WindowControlsApiContract
 } from './contracts'
 
 export * from './contracts'
@@ -53,10 +56,13 @@ export type PosApi = {
   inventory: InventoryApiContract
   products: ProductsApiContract
   sales: SalesApiContract
+  /** CobroDirecto: cobro CoDi vía API de pey (Hackatón México 2026). */
+  codi: CodiApiContract
   exportData: ExportDataApiContract
   sync: SyncApiContract
   import: ImportApiContract
   system: SystemApiContract
+  windowControls: WindowControlsApiContract
   warehouses: WarehousesApiContract
   transfers: TransfersApiContract
   channels: ChannelsApiContract
@@ -79,5 +85,16 @@ export type PosApi = {
   adminDashboard: AdminDashboardApiContract
   technicalSheets: TechnicalSheetsApiContract
   tickets: TicketsApiContract
-  on: <T = unknown>(channel: PosRealtimeChannel, listener: (event: any, data: T) => void) => () => void
+  on: PosRealtimeOnFn
+}
+
+export interface PosRealtimeOnFn {
+  <C extends PosRealtimeChannel>(
+    channel: C,
+    listener: (event: unknown, data: PosRealtimeEventPayloadMap[C]) => void
+  ): () => void
+  <T>(
+    channel: PosRealtimeChannel,
+    listener: (event: unknown, data: T) => void
+  ): () => void
 }

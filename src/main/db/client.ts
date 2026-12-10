@@ -81,7 +81,9 @@ export function getDb(): Database.Database {
 }
 
 function runMigrations(db: Database.Database) {
-  db.exec(schemaSql)
+  migrationColCache = new Map()
+  try {
+    db.exec(schemaSql)
   db.exec(`
     CREATE TABLE IF NOT EXISTS product_technical_sheets (
       id TEXT PRIMARY KEY,
@@ -138,6 +140,8 @@ function runMigrations(db: Database.Database) {
   addColumnIfMissing(db, 'sale_items', 'is_clearance', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'transfer_items', 'variant_id', 'TEXT')
   addColumnIfMissing(db, 'product_variants', 'price_override', 'REAL')
+  addColumnIfMissing(db, 'product_variants', 'image_url', 'TEXT')
+  addColumnIfMissing(db, 'laundry_services_catalog', 'service_type', "TEXT DEFAULT 'lavado'")
   addColumnIfMissing(db, 'customers', 'customer_tier', "TEXT NOT NULL DEFAULT 'general'")
   addColumnIfMissing(db, 'customers', 'discount_percent', 'REAL NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'customers', 'credit_days', 'INTEGER NOT NULL DEFAULT 0')
@@ -216,6 +220,8 @@ function runMigrations(db: Database.Database) {
   `)
   rebuildSalesChannelsIfOldConstraint(db)
   rebuildInventoryIfMissingVariant(db)
+  rebuildSalePaymentsIfMissingCodi(db)
+  ensureCodiLaundryOrderLink(db)
   rebuildUsersIfMissingSuperadmin(db)
   rebuildLaundryRentalsIfMissingCyclePeriod(db)
   rebuildProductionCardsIfOldConstraint(db)
@@ -303,7 +309,31 @@ function runMigrations(db: Database.Database) {
       PRIMARY KEY (tenant_id, table_name, record_id)
     );
     CREATE INDEX IF NOT EXISTS idx_pb_outbox_tenant ON pb_sync_outbox(tenant_id, queued_at);
+
+    CREATE INDEX IF NOT EXISTS idx_sales_tenant_sold_at ON sales(tenant_id, sold_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sales_tenant_wh_sold_at ON sales(tenant_id, warehouse_id, sold_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sales_tenant_status_sold_at ON sales(tenant_id, status, sold_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sales_tenant_session_status ON sales(tenant_id, pos_session_id, status);
+    CREATE INDEX IF NOT EXISTS idx_products_tenant_barcode ON products(tenant_id, barcode);
+    CREATE INDEX IF NOT EXISTS idx_products_tenant_active_name ON products(tenant_id, is_active, name);
+    CREATE INDEX IF NOT EXISTS idx_variants_tenant_sku ON product_variants(tenant_id, sku);
+    CREATE INDEX IF NOT EXISTS idx_sale_items_tenant_product ON sale_items(tenant_id, product_id);
+    CREATE INDEX IF NOT EXISTS idx_pos_sessions_tenant_opened ON pos_sessions(tenant_id, opened_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_status_updated ON sync_queue(status, updated_at);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_tenant_status_created ON sync_queue(tenant_id, status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_laundry_orders_tenant_created ON laundry_orders(tenant_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_laundry_orders_tenant_pay_created ON laundry_orders(tenant_id, payment_status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_ticket ON laundry_rentals(tenant_id, ticket_number);
+    CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_machine_status ON laundry_rentals(tenant_id, machine_id, rental_status);
+    CREATE INDEX IF NOT EXISTS idx_prod_orders_tenant_created ON production_orders(tenant_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_prod_cards_tenant_barcode ON production_cards(tenant_id, barcode);
+    CREATE INDEX IF NOT EXISTS idx_prod_cards_tenant_stage ON production_cards(tenant_id, current_stage);
+    CREATE INDEX IF NOT EXISTS idx_biometric_logs_tenant_ts ON biometric_logs(tenant_id, event_timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON system_audit_logs(action, created_at);
   `)
+  } finally {
+    migrationColCache = null
+  }
 }
 
 function installPocketBaseOutboxTriggers(db: Database.Database) {
@@ -603,10 +633,18 @@ function rebuildSalesChannelsIfOldConstraint(db: Database.Database) {
   }
 }
 
+let migrationColCache: Map<string, Set<string>> | null = null
+
 function addColumnIfMissing(db: Database.Database, table: string, column: string, type: string) {
-  const cols = db.pragma(`table_info(${table})`) as { name: string }[]
-  if (!cols.some((c) => c.name === column)) {
+  let colSet = migrationColCache?.get(table)
+  if (!colSet) {
+    const cols = db.pragma(`table_info(${table})`) as { name: string }[]
+    colSet = new Set(cols.map((c) => c.name))
+    migrationColCache?.set(table, colSet)
+  }
+  if (!colSet.has(column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    colSet.add(column)
   }
 }
 
@@ -656,6 +694,57 @@ function rebuildInventoryIfMissingVariant(db: Database.Database) {
   db.pragma('foreign_keys = ON')
 }
 
+function ensureCodiLaundryOrderLink(db: Database.Database) {
+  // CobroDirecto · Lavandería: vínculo cobro CoDi ↔ orden de servicio
+  // (LAV-...). Las bases existentes no tienen la columna; se agrega de forma
+  // idempotente junto con el índice único parcial que impide dos cobros vivos
+  // para la misma orden. Si el QR expiró, la orden puede generar uno nuevo.
+  addColumnIfMissing(db, 'codi_charges', 'laundry_order_id', 'TEXT')
+  db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_codi_charges_tenant_order_live
+       ON codi_charges(tenant_id, laundry_order_id)
+       WHERE laundry_order_id IS NOT NULL AND status IN ('CREATED', 'PAID')`
+  )
+}
+
+function rebuildSalePaymentsIfMissingCodi(db: Database.Database) {
+  // CobroDirecto: sale_payments.method acepta 'codi'. Las bases existentes
+  // tienen el CHECK viejo ('cash','card','transfer','deposit','other'); si la
+  // definición actual no incluye 'codi', se reconstruye la tabla (12 pasos
+  // de SQLite) conservando todas las filas. Idempotente: si ya incluye
+  // 'codi' (base nueva o migración ya aplicada) no hace nada.
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='sale_payments'`)
+    .get() as { sql?: string } | undefined
+  if (!row?.sql || row.sql.includes("'codi'")) return
+  db.pragma('foreign_keys = OFF')
+  try {
+    db.exec(
+      `BEGIN;
+       CREATE TABLE sale_payments_v2 (
+         id TEXT PRIMARY KEY,
+         tenant_id TEXT NOT NULL,
+         sale_id TEXT NOT NULL,
+         method TEXT NOT NULL CHECK (method IN ('cash','card','transfer','deposit','other','codi')),
+         amount REAL NOT NULL DEFAULT 0,
+         reference TEXT,
+         created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+         FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE
+       );
+       INSERT INTO sale_payments_v2 (id, tenant_id, sale_id, method, amount, reference, created_at)
+         SELECT id, tenant_id, sale_id, method, amount, reference, created_at FROM sale_payments;
+       DROP TABLE sale_payments;
+       ALTER TABLE sale_payments_v2 RENAME TO sale_payments;
+       CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments(sale_id);
+       CREATE INDEX IF NOT EXISTS idx_sale_payments_tenant ON sale_payments(tenant_id, method);
+       COMMIT;`
+    )
+  } finally {
+    db.pragma('foreign_keys = ON')
+  }
+}
+
 function seedDefaults(db: Database.Database) {
   // 1. Tenant Maestro / Global para Superadministración
   const sysTenant = db.prepare('SELECT id FROM tenants WHERE id=?').get('system')
@@ -667,9 +756,14 @@ function seedDefaults(db: Database.Database) {
   }
 
   // 2. Super Usuario Local: superadmin / omnipass321
-  const superUser = db.prepare('SELECT id FROM users WHERE username=?').get('superadmin') as any
-  const superPasswordHash = hashPassword('omnipass321')
+  const superUser = db
+    .prepare('SELECT id, role, is_active, allowed_modules FROM users WHERE username=?')
+    .get('superadmin') as
+    | { id: string; role: string; is_active: number; allowed_modules: string | null }
+    | undefined
+  const expectedSuperModules = JSON.stringify(ALL_MODULE_IDS)
   if (!superUser) {
+    const superPasswordHash = hashPassword('omnipass321')
     const existingSuperId = db.prepare('SELECT id FROM users WHERE id=?').get('user-superadmin')
     const superId = existingSuperId ? uuidv4() : 'user-superadmin'
     db.prepare(
@@ -683,12 +777,16 @@ function seedDefaults(db: Database.Database) {
       'Super Administrador Local',
       'superadmin',
       1,
-      JSON.stringify(ALL_MODULE_IDS)
+      expectedSuperModules
     )
-  } else {
+  } else if (
+    superUser.role !== 'superadmin' ||
+    superUser.is_active !== 1 ||
+    superUser.allowed_modules !== expectedSuperModules
+  ) {
     db.prepare(
-      `UPDATE users SET password_hash=?, role='superadmin', is_active=1, allowed_modules=?, updated_at=datetime('now','utc') WHERE id=?`
-    ).run(superPasswordHash, JSON.stringify(ALL_MODULE_IDS), superUser.id)
+      `UPDATE users SET role='superadmin', is_active=1, allowed_modules=?, updated_at=datetime('now','utc') WHERE id=?`
+    ).run(expectedSuperModules, superUser.id)
   }
 
   // 3. Tenant Operativo Inicial: EskinBoots

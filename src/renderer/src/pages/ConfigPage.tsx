@@ -26,6 +26,7 @@ import {
 } from '../components/ui'
 import type {
   AssistantConfigInfo,
+  CodiConfigInfo,
   CompanyColorItem,
   CompanyDynamicConfig,
   CompanyDynamicParam,
@@ -75,19 +76,28 @@ export function ConfigPage() {
   const [aiModel, setAiModel] = useState('gemini-2.5-flash')
   const [savingAi, setSavingAi] = useState(false)
 
+  // CobroDirecto (CoDi vía API de pey — Hackatón México 2026)
+  const [codiConfig, setCodiConfig] = useState<CodiConfigInfo | null>(null)
+  const [peyKeyInput, setPeyKeyInput] = useState('')
+  const [peyBankInput, setPeyBankInput] = useState('')
+  const [savingCodi, setSavingCodi] = useState(false)
+
   useEffect(() => {
     Promise.all([
       window.posApi.system.getTenantContext(),
       window.posApi.system.health(),
       window.posApi.assistant.getConfig({ tenantId: TENANT_ID }),
+      window.posApi.codi.getConfig({ tenantId: TENANT_ID }),
       window.posApi.system.getCompanyConfig ? window.posApi.system.getCompanyConfig({ tenantId: TENANT_ID }) : Promise.resolve(null)
     ])
-      .then(([ctx, h, ai, comp]) => {
+      .then(([ctx, h, ai, codi, comp]) => {
         setContext(ctx)
         setHealth(h)
         setAiConfig(ai)
         if (ai?.provider) setAiProvider(ai.provider)
         if (ai?.model) setAiModel(ai.model)
+        setCodiConfig(codi)
+        if (codi?.bankAccountId) setPeyBankInput(codi.bankAccountId)
         if (comp) setCompanyCfg(comp)
       })
       .catch((e) => setError(errMessage(e)))
@@ -306,6 +316,48 @@ export function ConfigPage() {
       setError(errMessage(e))
     } finally {
       setSavingAi(false)
+    }
+  }
+
+  // CobroDirecto (CoDi vía API de pey). Sin llave, el cobro opera en modo demo.
+  async function saveCodiSettings() {
+    setSavingCodi(true)
+    setNotice('')
+    setError('')
+    try {
+      const payload: { tenantId: string; apiKey?: string; bankAccountId?: string } = {
+        tenantId: TENANT_ID
+      }
+      if (peyKeyInput.trim()) payload.apiKey = peyKeyInput.trim()
+      if (peyBankInput.trim()) payload.bankAccountId = peyBankInput.trim()
+      const updated = await window.posApi.codi.saveConfig(payload)
+      setCodiConfig(updated)
+      setPeyKeyInput('')
+      setNotice(
+        updated.mode === 'real'
+          ? 'Configuración de CoDi guardada: modo real (API de pey).'
+          : 'Configuración de CoDi guardada: sigue en modo demo (sin API key).'
+      )
+    } catch (e) {
+      setError(errMessage(e))
+    } finally {
+      setSavingCodi(false)
+    }
+  }
+
+  async function clearPeyKey() {
+    setSavingCodi(true)
+    setNotice('')
+    setError('')
+    try {
+      const updated = await window.posApi.codi.saveConfig({ tenantId: TENANT_ID, apiKey: '' })
+      setCodiConfig(updated)
+      setPeyKeyInput('')
+      setNotice('API key de pey eliminada: el cobro CoDi vuelve a modo demo.')
+    } catch (e) {
+      setError(errMessage(e))
+    } finally {
+      setSavingCodi(false)
     }
   }
 
@@ -1118,6 +1170,61 @@ export function ConfigPage() {
                 ) : null}
                 <Button variant="primary" loading={savingAi} onClick={saveAiSettings}>
                   Guardar configuración IA
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Cobro CoDi · CobroDirecto (API de pey)"
+              description="Cobra en mostrador con un QR CoDi: el cliente paga con su app bancaria y la venta se registra solo cuando el pago queda confirmado. Sin API key, el cobro opera en modo demo (QR y pago simulados). La llave también se puede pasar con la variable de entorno PEY_API_KEY."
+              actions={
+                <Badge tone={codiConfig?.mode === 'real' ? 'success' : 'warning'}>
+                  {codiConfig?.mode === 'real'
+                    ? `Modo real · pey (${codiConfig.apiKeySource === 'env' ? 'variable de entorno' : 'ajustes'})`
+                    : 'Modo demo (sin API key)'}
+                </Badge>
+              }
+            />
+            <div className="p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field
+                  label="PEY_API_KEY"
+                  hint={
+                    codiConfig?.hasApiKey
+                      ? `Llave activa (${codiConfig.apiKeySource === 'env' ? 'variable de entorno' : 'guardada en ajustes'})`
+                      : 'Se crea en portal.pey.mx → Desarrollador → Crear API Key'
+                  }
+                >
+                  <Input
+                    type="password"
+                    value={peyKeyInput}
+                    onChange={(e) => setPeyKeyInput(e.target.value)}
+                    placeholder={codiConfig?.hasApiKey ? 'Nueva llave para reemplazar…' : 'Pegar la API key de pey…'}
+                  />
+                </Field>
+
+                <Field
+                  label="PEY_BANK_ACCOUNT_ID (opcional)"
+                  hint="ULID de la cuenta CoDi que recibe el pago. Si se omite, cobra a la cuenta ligada a la API key."
+                >
+                  <Input
+                    value={peyBankInput}
+                    onChange={(e) => setPeyBankInput(e.target.value)}
+                    placeholder="01JBAVWE4NS5TGXHWGMX3KH23Q"
+                  />
+                </Field>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                {codiConfig?.hasApiKey && codiConfig.apiKeySource === 'settings' ? (
+                  <Button variant="ghost" size="sm" loading={savingCodi} onClick={clearPeyKey}>
+                    Borrar llave de pey
+                  </Button>
+                ) : null}
+                <Button variant="primary" loading={savingCodi} onClick={saveCodiSettings}>
+                  Guardar configuración CoDi
                 </Button>
               </div>
             </div>

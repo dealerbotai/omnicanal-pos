@@ -6,6 +6,7 @@ import {
   CreditCard,
   Landmark,
   Percent,
+  QrCode,
   ShieldCheck,
   UserCheck,
   Users
@@ -18,7 +19,8 @@ const METHODS = [
   { id: 'cash', label: 'Efectivo', icon: Banknote },
   { id: 'card', label: 'Tarjeta', icon: CreditCard },
   { id: 'transfer', label: 'Transferencia', icon: Landmark },
-  { id: 'deposit', label: 'Depósito', icon: Building2 }
+  { id: 'deposit', label: 'Depósito', icon: Building2 },
+  { id: 'codi', label: 'CoDi (QR)', icon: QrCode }
 ] as const
 
 const QUICK_CASH = [50, 100, 200, 500, 1000]
@@ -78,6 +80,9 @@ export function PaymentModal({
   onSelectCustomer,
   onClose,
   onConfirm,
+  /** CobroDirecto: si se define, CoDi aparece como forma de pago y al confirmar
+   *  con CoDi se genera el QR en lugar de registrar la venta de contado. */
+  onCodi,
   submitting,
   error
 }: {
@@ -93,6 +98,7 @@ export function PaymentModal({
   onSelectCustomer?: (customerId: string | null) => void
   onClose: () => void
   onConfirm: (payload: CheckoutConfirmPayload) => void
+  onCodi?: (payload: { amount: number }) => void
   submitting: boolean
   error: string
 }) {
@@ -158,12 +164,38 @@ export function PaymentModal({
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], ...patchRow } }))
   }
 
+  // CoDi cubre el total por sí solo: al activarlo se apagan las demás formas
+  // y al activar otra se apaga CoDi.
+  const codiSelected = mode === 'cash_sale' && Boolean(rows.codi?.enabled) && Boolean(onCodi)
+  function toggleMethod(id: string, enabled: boolean) {
+    setRows((prev) => {
+      const next = { ...prev }
+      if (id === 'codi' && enabled) {
+        for (const m of METHODS) {
+          next[m.id] = { ...next[m.id], enabled: m.id === 'codi', amount: m.id === 'codi' ? String(round2(total)) : '' }
+        }
+      } else if (id !== 'codi' && enabled) {
+        next.codi = { ...next.codi, enabled: false, amount: '' }
+        next[id] = { ...next[id], enabled: true }
+      } else {
+        next[id] = { ...next[id], enabled }
+      }
+      return next
+    })
+  }
+
   function completeWithCash() {
     patch('cash', { enabled: true, amount: String(Math.max(0, round2(total - otherPaid))) })
     setReceived('')
   }
 
   function submit() {
+    if (mode === 'cash_sale' && codiSelected) {
+      // CobroDirecto: se genera el QR CoDi; la venta se registra solo cuando
+      // el pago queda confirmado (ver CodiPaymentModal).
+      onCodi?.({ amount: round2(total) })
+      return
+    }
     if (mode === 'credit_sale') {
       const payments: PaymentDraft[] =
         downPayment > 0
@@ -216,7 +248,9 @@ export function PaymentModal({
           <Button variant="success" onClick={submit} loading={submitting} disabled={!valid} data-autofocus>
             {mode === 'credit_sale'
               ? `Otorgar Crédito (${creditDays} días) · Saldo ${money(creditBalanceToFinance)}`
-              : `Confirmar Cobro de Contado · ${money(total)}`}
+              : codiSelected
+                ? `Generar QR CoDi · ${money(total)}`
+                : `Confirmar Cobro de Contado · ${money(total)}`}
           </Button>
         </>
       }
@@ -316,7 +350,7 @@ export function PaymentModal({
         {mode === 'cash_sale' ? (
           <>
             <div className="space-y-2">
-              {METHODS.map((m) => {
+              {METHODS.filter((m) => m.id !== 'codi' || Boolean(onCodi)).map((m) => {
                 const row = rows[m.id]
                 const Icon = m.icon
                 const active = row.enabled
@@ -333,7 +367,7 @@ export function PaymentModal({
                         <input
                           type="checkbox"
                           checked={active}
-                          onChange={(e) => patch(m.id, { enabled: e.target.checked })}
+                          onChange={(e) => toggleMethod(m.id, e.target.checked)}
                           className="h-4 w-4 rounded border-line-strong accent-brand-600"
                         />
                         <Icon size={16} aria-hidden="true" className={active ? 'text-brand-700' : 'text-ink-muted'} />
@@ -350,7 +384,7 @@ export function PaymentModal({
                           inputMode="decimal"
                           aria-label={`Importe en ${m.label}`}
                           value={row.amount}
-                          disabled={!active}
+                          disabled={!active || m.id === 'codi'}
                           onChange={(e) => patch(m.id, { amount: e.target.value })}
                           className="text-right nums"
                           placeholder="0.00"
@@ -358,7 +392,14 @@ export function PaymentModal({
                       </div>
                     </div>
 
-                    {active && m.id !== 'cash' ? (
+                    {active && m.id === 'codi' ? (
+                      <p className="mt-2 text-[11px] text-ink-muted">
+                        Genera un QR CoDi por el total. El cliente paga con su app bancaria y la
+                        venta se registra solo cuando el pago queda confirmado.
+                      </p>
+                    ) : null}
+
+                    {active && m.id !== 'cash' && m.id !== 'codi' ? (
                       <div className="mt-2">
                         <Input
                           aria-label={`Referencia de ${m.label}`}
@@ -571,7 +612,7 @@ export function PaymentModal({
                     disabled={downPayment <= 0}
                     onChange={(e) => setInitialPaymentMethod(e.target.value)}
                   >
-                    {METHODS.map((m) => (
+                    {METHODS.filter((m) => m.id !== 'codi').map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.label}
                       </option>

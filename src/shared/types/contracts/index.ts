@@ -1,4 +1,5 @@
 export * from './sales.contract'
+export * from './codi.contract'
 export * from './technical-sheets.contract'
 export * from './production.contract'
 export * from './commercial.contract'

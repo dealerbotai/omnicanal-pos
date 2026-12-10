@@ -46,6 +46,16 @@ const posApi: PosApi = {
     summary: (params) => ipcRenderer.invoke(IPC_CHANNELS.sales.summary, params),
     payCredit: (params) => ipcRenderer.invoke(IPC_CHANNELS.sales.payCredit, params)
   },
+  /** CobroDirecto: cobro CoDi vía API de pey (Hackatón México 2026). */
+  codi: {
+    createCharge: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.createCharge, params),
+    getChargeStatus: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.getChargeStatus, params),
+    simulatePayment: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.simulatePayment, params),
+    confirmSale: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.confirmSale, params),
+    confirmLaundryOrder: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.confirmLaundryOrder, params),
+    getConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.getConfig, params),
+    saveConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.saveConfig, params)
+  },
   sync: {
     queueSize: (params) => ipcRenderer.invoke(IPC_CHANNELS.sync.queueSize, params),
     getStatus: (params) => ipcRenderer.invoke(IPC_CHANNELS.sync.getStatus, params),
@@ -64,6 +74,7 @@ const posApi: PosApi = {
     getCompanyConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.system.getCompanyConfig, params),
     saveCompanyConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.system.saveCompanyConfig, params),
     pickImageDataUrl: () => ipcRenderer.invoke(IPC_CHANNELS.system.pickImageDataUrl),
+    readClipboard: (params) => ipcRenderer.invoke(IPC_CHANNELS.system.readClipboard, params),
     openExcelViewerWindow: (filePath?: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.system.openExcelViewerWindow, { filePath }),
     selectExcelFileDialog: () =>
@@ -74,6 +85,19 @@ const posApi: PosApi = {
       ipcRenderer.invoke(IPC_CHANNELS.system.parseExcelFile, params),
     getPredefinedExcelFiles: () =>
       ipcRenderer.invoke(IPC_CHANNELS.system.getPredefinedExcelFiles)
+  },
+  windowControls: {
+    state: () => ipcRenderer.invoke(IPC_CHANNELS.windowControls.state),
+    minimize: () => ipcRenderer.invoke(IPC_CHANNELS.windowControls.minimize),
+    toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.windowControls.toggleMaximize),
+    close: () => ipcRenderer.invoke(IPC_CHANNELS.windowControls.close),
+    onStateChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, data: Parameters<typeof listener>[0]): void => {
+        listener(data)
+      }
+      ipcRenderer.on(IPC_CHANNELS.windowControls.stateChanged, handler)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.windowControls.stateChanged, handler)
+    }
   },
   warehouses: {
     list: (params) => ipcRenderer.invoke(IPC_CHANNELS.warehouses.list, params),
@@ -187,9 +211,9 @@ const posApi: PosApi = {
     syncSupabase: () => ipcRenderer.invoke(IPC_CHANNELS.licenses.syncSupabase)
   },
   updater: {
-    check: () => ipcRenderer.invoke('pos:updater:check'),
-    download: () => ipcRenderer.invoke('pos:updater:download'),
-    install: () => ipcRenderer.invoke('pos:updater:install')
+    check: () => ipcRenderer.invoke(IPC_CHANNELS.updater.check),
+    download: () => ipcRenderer.invoke(IPC_CHANNELS.updater.download),
+    install: () => ipcRenderer.invoke(IPC_CHANNELS.updater.install)
   },
   biometric: {
     status: (params) => ipcRenderer.invoke(IPC_CHANNELS.biometric.status, params),
@@ -307,7 +331,9 @@ const posApi: PosApi = {
     getByModel: (params) => ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.getByModel, params),
     save: (input) => ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.save, input),
     delete: (params) => ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.delete, params),
-    explode: (params) => ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.explode, params)
+    explode: (params) => ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.explode, params),
+    parseWorkbook: (params) =>
+      ipcRenderer.invoke(IPC_CHANNELS.technicalSheets.parseWorkbook, params)
   },
   tickets: {
     list: (params) => ipcRenderer.invoke(IPC_CHANNELS.tickets.list, params),
@@ -318,7 +344,7 @@ const posApi: PosApi = {
     stats: (params) => ipcRenderer.invoke(IPC_CHANNELS.tickets.stats, params),
     agents: (params) => ipcRenderer.invoke(IPC_CHANNELS.tickets.agents, params)
   },
-  on: (channel, listener) => {
+  on: ((channel: string, listener: (event: unknown, data: unknown) => void) => {
     const allowedChannels = [
       'pos:sync:progress',
       'pos:biometric:event',
@@ -328,10 +354,10 @@ const posApi: PosApi = {
       'pos:excel:load-file'
     ]
     if (!allowedChannels.includes(channel)) throw new Error(`Canal no permitido: ${channel}`)
-    const wrapped = (_: IpcRendererEvent, data: unknown) => listener(_, data as any)
+    const wrapped = (event: IpcRendererEvent, data: unknown) => listener(event, data)
     ipcRenderer.on(channel, wrapped)
     return () => ipcRenderer.removeListener(channel, wrapped)
-  }
+  }) as PosApi['on']
 }
 
 contextBridge.exposeInMainWorld('posApi', posApi)

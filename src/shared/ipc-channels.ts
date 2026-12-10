@@ -32,9 +32,18 @@ export const IPC_CHANNELS = {
     summary: 'pos:sales:summary',
     payCredit: 'pos:sales:payCredit'
   },
+  /** CobroDirecto: cobro CoDi vía API de pey (Hackatón México 2026). */
+  codi: {
+    createCharge: 'pos:codi:createCharge',
+    getChargeStatus: 'pos:codi:getChargeStatus',
+    simulatePayment: 'pos:codi:simulatePayment',
+    confirmSale: 'pos:codi:confirmSale',
+    confirmLaundryOrder: 'pos:codi:confirmLaundryOrder',
+    getConfig: 'pos:codi:getConfig',
+    saveConfig: 'pos:codi:saveConfig'
+  },
   sync: {
     queueSize: 'pos:sync:queueSize',
-    enqueue: 'pos:sync:enqueue',
     runNow: 'pos:sync:runNow',
     getStatus: 'pos:sync:getStatus',
     getBridgeConfig: 'pos:sync:getBridgeConfig',
@@ -51,11 +60,19 @@ export const IPC_CHANNELS = {
     getCompanyConfig: 'pos:system:getCompanyConfig',
     saveCompanyConfig: 'pos:system:saveCompanyConfig',
     pickImageDataUrl: 'pos:system:pickImageDataUrl',
+    readClipboard: 'pos:system:readClipboard',
     openExcelViewerWindow: 'pos:system:openExcelViewerWindow',
     selectExcelFileDialog: 'pos:system:selectExcelFileDialog',
     selectQdfFileDialog: 'pos:system:selectQdfFileDialog',
     parseExcelFile: 'pos:system:parseExcelFile',
     getPredefinedExcelFiles: 'pos:system:getPredefinedExcelFiles'
+  },
+  windowControls: {
+    state: 'pos:window:state',
+    minimize: 'pos:window:minimize',
+    toggleMaximize: 'pos:window:toggleMaximize',
+    close: 'pos:window:close',
+    stateChanged: 'pos:window:state-changed'
   },
   warehouses: {
     list: 'pos:warehouses:list',
@@ -285,6 +302,7 @@ export const IPC_CHANNELS = {
     getByModel: 'pos:technicalSheets:getByModel',
     save: 'pos:technicalSheets:save',
     delete: 'pos:technicalSheets:delete',
-    explode: 'pos:technicalSheets:explode'
+    explode: 'pos:technicalSheets:explode',
+    parseWorkbook: 'pos:technicalSheets:parseWorkbook'
   }
 } as const

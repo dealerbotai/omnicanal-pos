@@ -9,7 +9,8 @@ export const PAYMENT_METHODS: readonly PaymentMethodCode[] = [
   'card',
   'transfer',
   'deposit',
-  'other'
+  'other',
+  'codi'
 ] as const
 
 export const PAYMENT_LABELS: Record<string, string> = {
@@ -18,6 +19,7 @@ export const PAYMENT_LABELS: Record<string, string> = {
   transfer: 'Transferencia',
   deposit: 'Depósito',
   other: 'Otro',
+  codi: 'CoDi',
   mixed: 'Pago mixto',
   credit: 'Crédito'
 }

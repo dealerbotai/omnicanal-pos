@@ -93,6 +93,12 @@ export function resetTenantData(tenantId: string): { ok: boolean } {
   }
   const db = getDb()
   const tablesInDeleteOrder = [
+    // CobroDirecto: los cobros CoDi referencian al tenant (RESTRICT) y a
+    // ventas/órdenes (SET NULL); se borran primero para no bloquear el
+    // borrado del tenant ni dejar huérfanos.
+    'codi_charge_payments',
+    'codi_webhook_events',
+    'codi_charges',
     'sale_payments',
     'sale_items',
     'sales',

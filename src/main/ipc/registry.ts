@@ -6,6 +6,7 @@ import { registerAuditHandlers } from './audit.handler'
 import { registerAuthHandlers } from './auth.handler'
 import { registerBiometricHandlers } from './biometric.handler'
 import { registerChannelHandlers } from './channels.handler'
+import { registerCodiHandlers } from './codi.handler'
 import { registerCustomerHandlers } from './customers.handler'
 import { registerExportHandlers } from './export.handler'
 import { registerHrHandlers } from './hr.handler'
@@ -29,6 +30,7 @@ import { registerTicketsHandlers } from './tickets.handler'
 import { registerTransferHandlers } from './transfers.handler'
 import { registerUpdaterHandlers } from './updater.handler'
 import { registerWarehouseHandlers } from './warehouses.handler'
+import { registerWindowHandlers } from './window.handler'
 
 /**
  * Raíz de composición IPC (Composition Root — OCP / SRP / DIP).
@@ -43,8 +45,10 @@ export function registerIpcHandlers(): void {
   registerInventoryHandlers()
   registerImportHandlers()
   registerSystemHandlers()
+  registerWindowHandlers()
   registerProductHandlers()
   registerSalesHandlers()
+  registerCodiHandlers()
   registerSyncHandlers()
   registerWarehouseHandlers()
   registerTransferHandlers()

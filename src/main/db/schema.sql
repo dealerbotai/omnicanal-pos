@@ -3,8 +3,6 @@ PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA temp_store = MEMORY;
 PRAGMA busy_timeout = 5000;
-PRAGMA cache_size = -64000;
-PRAGMA mmap_size = 268435456;
 
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY,
@@ -110,6 +108,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
   color TEXT,
   sku TEXT NOT NULL,
   price_override REAL,
+  image_url TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
@@ -355,7 +354,7 @@ CREATE TABLE IF NOT EXISTS sale_payments (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   sale_id TEXT NOT NULL,
-  method TEXT NOT NULL CHECK (method IN ('cash','card','transfer','deposit','other')),
+  method TEXT NOT NULL CHECK (method IN ('cash','card','transfer','deposit','other','codi')),
   amount REAL NOT NULL DEFAULT 0,
   reference TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
@@ -643,6 +642,7 @@ CREATE TABLE IF NOT EXISTS laundry_services_catalog (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   name TEXT NOT NULL,
+  service_type TEXT DEFAULT 'lavado',
   unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg','pieza','docena','servicio')),
   price REAL NOT NULL DEFAULT 0,
   estimated_hours REAL NOT NULL DEFAULT 24,
@@ -1731,3 +1731,98 @@ CREATE TABLE IF NOT EXISTS support_ticket_comments (
   FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_support_comments_ticket ON support_ticket_comments(ticket_id, created_at);
+
+-- ============ Índices compuestos de rendimiento ============
+CREATE INDEX IF NOT EXISTS idx_sales_tenant_sold_at ON sales(tenant_id, sold_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sales_tenant_wh_sold_at ON sales(tenant_id, warehouse_id, sold_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sales_tenant_status_sold_at ON sales(tenant_id, status, sold_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sales_tenant_session_status ON sales(tenant_id, pos_session_id, status);
+CREATE INDEX IF NOT EXISTS idx_products_tenant_barcode ON products(tenant_id, barcode);
+CREATE INDEX IF NOT EXISTS idx_products_tenant_active_name ON products(tenant_id, is_active, name);
+CREATE INDEX IF NOT EXISTS idx_variants_tenant_sku ON product_variants(tenant_id, sku);
+CREATE INDEX IF NOT EXISTS idx_sale_items_tenant_product ON sale_items(tenant_id, product_id);
+CREATE INDEX IF NOT EXISTS idx_pos_sessions_tenant_opened ON pos_sessions(tenant_id, opened_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_status_updated ON sync_queue(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_tenant_status_created ON sync_queue(tenant_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_laundry_orders_tenant_created ON laundry_orders(tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_laundry_orders_tenant_pay_created ON laundry_orders(tenant_id, payment_status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_ticket ON laundry_rentals(tenant_id, ticket_number);
+CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_machine_status ON laundry_rentals(tenant_id, machine_id, rental_status);
+CREATE INDEX IF NOT EXISTS idx_prod_orders_tenant_created ON production_orders(tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_prod_cards_tenant_barcode ON production_cards(tenant_id, barcode);
+CREATE INDEX IF NOT EXISTS idx_prod_cards_tenant_stage ON production_cards(tenant_id, current_stage);
+CREATE INDEX IF NOT EXISTS idx_biometric_logs_tenant_ts ON biometric_logs(tenant_id, event_timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON system_audit_logs(action, created_at);
+
+/* CobroDirecto (Hackatón México 2026): cobro CoDi vía API de pey.
+   El QR se genera ANTES de crear la venta: la venta solo se registra cuando el
+   pago está confirmado (ver codi.service). Un cobro paga como máximo una venta
+   (sale_id único); los pagos extra del mismo QR (la spec permite pagar un QR
+   más de una vez antes de expirar) se registran en codi_charge_payments. */
+CREATE TABLE IF NOT EXISTS codi_charges (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  sale_id TEXT,
+  laundry_order_id TEXT,
+  codi_qr_id TEXT NOT NULL,
+  qr_string TEXT NOT NULL,
+  qr_image_base64 TEXT,
+  amount REAL NOT NULL CHECK (amount > 0),
+  concept TEXT NOT NULL,
+  num_ref TEXT NOT NULL DEFAULT '0',
+  status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED','PAID','EXPIRED','ERROR')),
+  mode TEXT NOT NULL DEFAULT 'demo' CHECK (mode IN ('demo','real')),
+  transaction_id TEXT,
+  sale_claim TEXT,
+  date_paid INTEGER,
+  error_message TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+  FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE SET NULL,
+  FOREIGN KEY (laundry_order_id) REFERENCES laundry_orders(id) ON DELETE SET NULL,
+  CONSTRAINT uq_codi_charges_tenant_qr UNIQUE (tenant_id, codi_qr_id),
+  CONSTRAINT uq_codi_charges_tenant_sale UNIQUE (tenant_id, sale_id)
+);
+CREATE INDEX IF NOT EXISTS idx_codi_charges_tenant_status ON codi_charges(tenant_id, status, created_at);
+/* CobroDirecto · Lavandería: como máximo un cobro vivo (CREATED/PAID) por
+   orden de servicio. Al expirar el QR, la orden puede generar uno nuevo. */
+CREATE UNIQUE INDEX IF NOT EXISTS uq_codi_charges_tenant_order_live
+  ON codi_charges(tenant_id, laundry_order_id)
+  WHERE laundry_order_id IS NOT NULL AND status IN ('CREATED', 'PAID');
+
+/* Pagos recibidos por un QR CoDi. La primera fila es el pago que liquida la
+   venta; las siguientes son pagos duplicados del mismo QR (no crean otra venta). */
+CREATE TABLE IF NOT EXISTS codi_charge_payments (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  charge_id TEXT NOT NULL,
+  transaction_id TEXT NOT NULL,
+  amount REAL NOT NULL,
+  base_amount REAL,
+  date_paid INTEGER,
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+  FOREIGN KEY (charge_id) REFERENCES codi_charges(id) ON DELETE CASCADE,
+  CONSTRAINT uq_codi_charge_payments_txn UNIQUE (tenant_id, transaction_id)
+);
+CREATE INDEX IF NOT EXISTS idx_codi_charge_payments_charge ON codi_charge_payments(tenant_id, charge_id, created_at);
+
+/* Eventos de webhook de pey (fase 2: requiere URL pública HTTPS + túnel).
+   Se guarda el evento crudo para deduplicar por webhook-id (pey puede
+   entregar el mismo webhook dos veces). Sin endpoint HTTP en v1. */
+CREATE TABLE IF NOT EXISTS codi_webhook_events (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  webhook_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  processed INTEGER NOT NULL DEFAULT 0,
+  transaction_id TEXT,
+  received_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+  CONSTRAINT uq_codi_webhook_events_tenant_wid UNIQUE (tenant_id, webhook_id)
+);
+CREATE INDEX IF NOT EXISTS idx_codi_webhook_events_tenant ON codi_webhook_events(tenant_id, received_at);

@@ -4,7 +4,7 @@
  * de Ventas sin acoplarse al resto de módulos del ERP.
  */
 
-export type PaymentMethodCode = 'cash' | 'card' | 'transfer' | 'deposit' | 'other'
+export type PaymentMethodCode = 'cash' | 'card' | 'transfer' | 'deposit' | 'other' | 'codi'
 export type SalePaymentMethodSummary = PaymentMethodCode | 'mixed' | 'credit'
 export type SaleStatus = 'paid' | 'open' | 'partial' | 'void'
 

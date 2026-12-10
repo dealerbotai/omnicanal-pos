@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react'
 import {
   WashingMachine,
   Plus,
@@ -33,6 +33,7 @@ import {
   Barcode,
   ScanLine,
   Receipt,
+  QrCode,
   Utensils,
   ArrowUpRight,
   Trash2,
@@ -42,6 +43,8 @@ import {
 import { useAuth } from '../app/AuthProvider'
 import { TENANT_ID, money, fmtDate, errMessage, round2 } from '../lib/helpers'
 import { LaundryTouchKeyboard } from '../components/laundry/LaundryTouchKeyboard'
+import { CodiPaymentModal } from '../components/pos/CodiPaymentModal'
+import type { CodiChargeDto } from '@shared/types/contracts/codi.contract'
 import {
   Card,
   CardBody,
@@ -263,6 +266,13 @@ export function LaundryPage() {
   const [checkoutExtraSupplies, setCheckoutExtraSupplies] = useState<{ supply: LaundrySupply; quantity: number }[]>([])
   const [processingTicketPay, setProcessingTicketPay] = useState(false)
 
+  // CobroDirecto · Lavandería: cobro CoDi de una orden de servicio (LAV-...).
+  const [codiOrder, setCodiOrder] = useState<LaundryOrder | null>(null)
+  const [codiCharge, setCodiCharge] = useState<CodiChargeDto | null>(null)
+  const [codiOpen, setCodiOpen] = useState(false)
+  const [codiError, setCodiError] = useState('')
+  const [registeringCodiOrder, setRegisteringCodiOrder] = useState(false)
+
   // Customer modals state
   const [showCustomerModal, setShowCustomerModal] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState<Partial<LaundryCustomerItem> | null>(null)
@@ -377,7 +387,7 @@ export function LaundryPage() {
     openingFloat: number
     notes: string
   }>({
-    cashierName: (session as any)?.user?.name || (session as any)?.name || 'Encargado de Lavandería',
+    cashierName: session?.displayName || session?.username || 'Encargado de Lavandería',
     shiftName: 'Matutino',
     openingFloat: 500,
     notes: ''
@@ -590,6 +600,7 @@ export function LaundryPage() {
     )
 
     return {
+      cutFolio: activeShift?.folio || 'TURNO ACTUAL',
       shiftStartIso: activeShift?.openedAt || new Date(shiftStartMs).toISOString(),
       openingFloat,
       cashCollected,
@@ -828,7 +839,8 @@ export function LaundryPage() {
         dashboardRes,
         customersRes,
         suppliesRes,
-        payableRes
+        payableRes,
+        cancellationsRes
       ] = await Promise.all([
         window.posApi.laundry.stats({ tenantId }),
         window.posApi.laundry.machinesList({ tenantId, search: searchQuery }),
@@ -883,8 +895,8 @@ export function LaundryPage() {
         tenantId,
         ticketNumber: targetTicketToCancel.barcode,
         reason,
-        userId: (session as any)?.user?.id || (session as any)?.userId,
-        adminUser: (session as any)?.user?.name || (session as any)?.name || 'Administrador',
+        userId: session?.userId,
+        adminUser: session?.displayName || session?.username || 'Administrador',
         adminRole: session?.role || 'admin'
       })
       showFeedback('success', res.message)
@@ -919,8 +931,8 @@ export function LaundryPage() {
         itemType: targetItemToCancel.itemType,
         itemId: targetItemToCancel.itemId,
         reason,
-        userId: (session as any)?.user?.id || (session as any)?.userId,
-        adminUser: (session as any)?.user?.name || (session as any)?.name || 'Administrador',
+        userId: session?.userId,
+        adminUser: session?.displayName || session?.username || 'Administrador',
         adminRole: session?.role || 'admin'
       })
       showFeedback('success', res.message)
@@ -949,8 +961,8 @@ export function LaundryPage() {
         ticketBarcode: targetTicketToChangePayment.barcode,
         newPaymentMethod: newPaymentMethodChoice,
         reason: changePaymentMethodReason.trim() || 'Ajuste de método de pago por administrador',
-        userId: (session as any)?.user?.id || (session as any)?.userId,
-        adminUser: (session as any)?.user?.name || (session as any)?.name || 'Administrador',
+        userId: session?.userId,
+        adminUser: session?.displayName || session?.username || 'Administrador',
         adminRole: session?.role || 'admin'
       })
       showFeedback('success', res.message)
@@ -976,13 +988,14 @@ export function LaundryPage() {
       } else {
         setTargetTicketToCancel({
           barcode: ticketCode,
-          source: 'order',
+          ticketType: 'order',
           operationalStatus: 'pending',
           operationalStatusLabel: 'Pendiente',
           customerName: 'Cliente',
           customerPhone: '',
           createdAt: new Date().toISOString(),
           paymentStatus: 'pending',
+          paymentMethod: 'cash',
           totalAmount: 0,
           paidAmount: 0,
           balanceDue: 0,
@@ -1720,14 +1733,27 @@ export function LaundryPage() {
   }
 
   const [currentTime, setCurrentTime] = useState(() => Date.now())
+  const deferredSearchQuery = useDeferredValue(searchQuery)
 
   useEffect(() => {
     loadData()
+  }, [tenantId])
+
+  const hasActiveMachineTimers = useMemo(
+    () =>
+      (activeTab === 'in_store' || activeTab === 'machines') &&
+      machines.some((m) => m.status !== 'available' || Boolean(m.current_cycle_ends_at)),
+    [activeTab, machines]
+  )
+
+  useEffect(() => {
+    if (!hasActiveMachineTimers) return
+    setCurrentTime(Date.now())
     const timer = setInterval(() => {
       setCurrentTime(Date.now())
     }, 4000)
     return () => clearInterval(timer)
-  }, [tenantId])
+  }, [hasActiveMachineTimers])
 
   // Filtered lists
   const filteredMachines = useMemo(() => {
@@ -1737,7 +1763,7 @@ export function LaundryPage() {
         activeTab !== 'in_store' ||
         inStoreMachineTypeFilter === 'all' ||
         (inStoreMachineTypeFilter === 'secadora' ? m.machine_type === 'secadora' : m.machine_type !== 'secadora')
-      const q = searchQuery.toLowerCase().trim()
+      const q = deferredSearchQuery.toLowerCase().trim()
       const matchesSearch =
         !q ||
         m.code.toLowerCase().includes(q) ||
@@ -1745,7 +1771,7 @@ export function LaundryPage() {
         (m.model && m.model.toLowerCase().includes(q))
       return matchesStatus && matchesType && matchesSearch
     })
-  }, [machines, statusFilter, inStoreMachineTypeFilter, activeTab, searchQuery])
+  }, [machines, statusFilter, inStoreMachineTypeFilter, activeTab, deferredSearchQuery])
 
   const availableMachines = useMemo(() => machines.filter((m) => m.status === 'available'), [machines])
   const availableWashers = useMemo(() => availableMachines.filter((m) => m.machine_type !== 'secadora'), [availableMachines])
@@ -1754,7 +1780,7 @@ export function LaundryPage() {
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
       const matchesStatus = statusFilter === 'all' || o.status === statusFilter
-      const q = searchQuery.toLowerCase().trim()
+      const q = deferredSearchQuery.toLowerCase().trim()
       const matchesSearch =
         !q ||
         o.order_number.toLowerCase().includes(q) ||
@@ -1762,14 +1788,14 @@ export function LaundryPage() {
         (o.customer_phone && o.customer_phone.toLowerCase().includes(q))
       return matchesStatus && matchesSearch
     })
-  }, [orders, statusFilter, searchQuery])
+  }, [orders, statusFilter, deferredSearchQuery])
 
   const filteredCustomers = useMemo(() => {
     return customersList.filter((c) => {
       if (customerFilter === 'rentals' && c.activeRentalsCount <= 0) return false
       if (customerFilter === 'orders' && c.activeOrdersCount <= 0) return false
       if (customerFilter === 'debt' && c.balanceDue <= 0) return false
-      const q = searchQuery.toLowerCase().trim()
+      const q = deferredSearchQuery.toLowerCase().trim()
       if (!q) return true
       return (
         c.name.toLowerCase().includes(q) ||
@@ -1777,16 +1803,16 @@ export function LaundryPage() {
         (c.address && c.address.toLowerCase().includes(q))
       )
     })
-  }, [customersList, customerFilter, searchQuery])
+  }, [customersList, customerFilter, deferredSearchQuery])
 
   const filteredSupplies = useMemo(() => {
     return supplies.filter((s) => {
       if (suppliesFilterCategory !== 'all' && s.category !== suppliesFilterCategory) return false
-      const q = searchQuery.toLowerCase().trim()
+      const q = deferredSearchQuery.toLowerCase().trim()
       if (!q) return true
       return s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
     })
-  }, [supplies, suppliesFilterCategory, searchQuery])
+  }, [supplies, suppliesFilterCategory, deferredSearchQuery])
 
   // ==========================================================================
   // RENTAS ACTIONS
@@ -2134,6 +2160,59 @@ export function LaundryPage() {
       showFeedback('error', errMessage(e))
     } finally {
       setLoading(false)
+    }
+  }
+
+  /** CobroDirecto · Lavandería: genera el QR CoDi por el saldo pendiente de
+   *  la orden. El importe lo fija el servidor con el saldo de la orden; si ya
+   *  hay un cobro vivo para esa orden, se reanuda en lugar de generar otro. */
+  async function openLaundryCodiCheckout(order: LaundryOrder) {
+    const balanceDue = round2(Number(order.total_amount || 0) - Number(order.paid_amount || 0))
+    if (!(balanceDue > 0)) {
+      showFeedback('error', 'La orden ya está pagada')
+      return
+    }
+    setCodiError('')
+    try {
+      const charge = await window.posApi.codi.createCharge({
+        tenantId,
+        amount: balanceDue,
+        concept: `${order.order_number} · CobroDirecto`,
+        laundryOrderId: order.id
+      })
+      setCodiOrder(order)
+      setCodiCharge(charge)
+      setCodiOpen(true)
+    } catch (e) {
+      showFeedback('error', errMessage(e))
+    }
+  }
+
+  /** CobroDirecto · Lavandería: liquida la orden con el pago CoDi ya
+   *  confirmado. La orden queda pagada con método CoDi y la entrega liberada
+   *  (saldo en 0); la entrega física sigue siendo el paso «Entregar y Cobrar». */
+  async function confirmLaundryCodiPayment(charge: CodiChargeDto) {
+    if (!codiOrder || registeringCodiOrder) return
+    setRegisteringCodiOrder(true)
+    setCodiError('')
+    try {
+      const paid = await window.posApi.codi.confirmLaundryOrder({
+        tenantId,
+        chargeId: charge.id,
+        orderId: codiOrder.id
+      })
+      showFeedback(
+        'success',
+        `Orden ${paid.order_number} pagada con CoDi · entrega liberada`
+      )
+      setCodiOpen(false)
+      setCodiCharge(null)
+      setCodiOrder(null)
+      await loadData()
+    } catch (e) {
+      setCodiError(errMessage(e))
+    } finally {
+      setRegisteringCodiOrder(false)
     }
   }
 
@@ -4034,7 +4113,7 @@ export function LaundryPage() {
                                     onClick={() => {
                                       setTargetItemToCancel({
                                         ticketBarcode: scannedTicket.barcode,
-                                        itemType: 'rental',
+                                        itemType: 'machine_item',
                                         itemId: m.rentalId,
                                         description: `Renta máquina ${m.code} (${m.durationMinutes} min)`,
                                         amount: m.rentalAmount
@@ -4957,7 +5036,7 @@ export function LaundryPage() {
                               return (
                                 <div key={idx} className="flex items-center justify-between text-ink group">
                                   <div className="flex items-center gap-1.5">
-                                    {canAdminLaundry && !isCancelled && order.items.length > 1 && (
+                                    {canAdminLaundry && !isCancelled && (order.items?.length ?? 0) > 1 && (
                                       <button
                                         type="button"
                                         title="Anular partida de la orden (Admin)"
@@ -5120,6 +5199,18 @@ export function LaundryPage() {
                             className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Marcar Listo para Entrega
+                          </Button>
+                        )}
+
+                        {!isCancelled && !isDelivered && order.payment_status !== 'paid' && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => void openLaundryCodiCheckout(order)}
+                            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                            title="Cobrar el saldo pendiente con un QR CoDi (CobroDirecto)"
+                          >
+                            <QrCode className="w-3.5 h-3.5 mr-1" /> Cobrar con CoDi
                           </Button>
                         )}
 
@@ -9376,6 +9467,21 @@ export function LaundryPage() {
         </Modal>
       )}
 
+
+      {/* CobroDirecto · Lavandería: QR CoDi de la orden de servicio. */}
+      <CodiPaymentModal
+        open={codiOpen}
+        tenantId={tenantId}
+        charge={codiCharge}
+        onChargeUpdate={setCodiCharge}
+        onClose={() => setCodiOpen(false)}
+        onNewCharge={() => codiOrder && void openLaundryCodiCheckout(codiOrder)}
+        onRegisterSale={(charge) => void confirmLaundryCodiPayment(charge)}
+        registeringSale={registeringCodiOrder}
+        error={codiError}
+        confirmLabel="Registrar pago y liberar entrega"
+        description="El cliente escanea el QR con su app bancaria y autoriza el pago. La orden queda pagada y la entrega liberada solo cuando el pago queda confirmado."
+      />
 
     </div>
   )

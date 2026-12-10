@@ -73,7 +73,7 @@ export type LaundryRental = {
   total_amount: number
   paid_amount: number
   payment_status: 'pending' | 'partial' | 'paid'
-  payment_method: 'cash' | 'card' | 'transfer' | 'other'
+  payment_method: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
   rental_status: 'active' | 'completed' | 'overdue' | 'cancelled'
   delivered_by: string | null
   collected_by: string | null
@@ -116,7 +116,7 @@ export type LaundrySupplySale = {
   customer_phone?: string | null
   total_amount: number
   paid_amount: number
-  payment_method: 'cash' | 'card' | 'transfer' | 'other'
+  payment_method: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
   rental_id?: string | null
   order_id?: string | null
   notes?: string | null
@@ -133,7 +133,7 @@ export type LaundryTicketCheckoutInfo = {
   operationalStatus: string
   operationalStatusLabel: string
   paymentStatus: 'pending' | 'partial' | 'paid'
-  paymentMethod: 'cash' | 'card' | 'transfer' | 'other'
+  paymentMethod: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
   rentalsSubtotal: number
   suppliesSubtotal: number
   servicesSubtotal: number
@@ -342,6 +342,7 @@ export type LaundryReportResult = {
       card: number
       transfer: number
       other: number
+      codi: number
     }
   }
   rows: any[]
@@ -399,7 +400,7 @@ export interface LaundryApiContract {
     deliveryFee?: number
     paidAmount?: number
     paymentStatus?: 'pending' | 'partial' | 'paid'
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     deliveredBy?: string | null
     accessoriesJson?: string | null
     inspectionNotes?: string | null
@@ -505,7 +506,7 @@ export interface LaundryApiContract {
     tenantId: string
     customerName?: string
     customerPhone?: string
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     paymentStatus?: 'pending' | 'paid'
     rentalId?: string
     orderId?: string
@@ -524,7 +525,7 @@ export interface LaundryApiContract {
     customerPhone?: string
     durationMinutes?: number
     rentalAmount?: number
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     paymentStatus?: 'pending' | 'paid'
     machines?: {
       machineId: string
@@ -571,7 +572,7 @@ export interface LaundryApiContract {
   ticketPay: (params: {
     tenantId: string
     barcode: string
-    paymentMethod: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     amountPaid?: number
     extraSupplies?: { supplyId: string; description: string; quantity: number; unitPrice: number }[]
   }) => Promise<{ ok: boolean; ticket: LaundryTicketCheckoutInfo }>
@@ -606,7 +607,7 @@ export interface LaundryApiContract {
   ticketUpdatePaymentMethod: (params: {
     tenantId: string
     ticketBarcode: string
-    newPaymentMethod: 'cash' | 'card' | 'transfer' | 'other'
+    newPaymentMethod: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     reason?: string
     userId?: string
     adminUser: string
@@ -707,7 +708,7 @@ export type BiometricDeviceRow = {
   isActive: number
   pairedAt: string
   lastSeenAt: string | null
-  meta: Record<string, any> | null
+  meta: Record<string, unknown> | null
 }
 
 export type BiometricLogRow = {
@@ -730,7 +731,7 @@ export type BiometricLogRow = {
   referenceEntityId: string | null
   confidenceScore: number
   digitalSignature: string
-  metadata: Record<string, any> | null
+  metadata: Record<string, unknown> | null
   syncStatus: 'local' | 'pending' | 'synced' | 'failed' | 'retry'
   eventTimestamp: string
 }
@@ -1401,6 +1402,7 @@ export type RecordTanneryOutputInput = {
   calibreMm: string
   color: string
   finishType: string
+  notes?: string | null
   outputs: Array<{
     qualityGrade: 'primera' | 'segunda' | 'tercera' | 'retazo'
     hidesCount: number

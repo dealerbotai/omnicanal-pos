@@ -74,7 +74,7 @@ export type RentalRow = {
   total_amount: number
   paid_amount: number
   payment_status: 'pending' | 'partial' | 'paid'
-  payment_method: 'cash' | 'card' | 'transfer' | 'other'
+  payment_method: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
   rental_status: 'active' | 'completed' | 'overdue' | 'cancelled'
   delivered_by: string | null
   collected_by: string | null
@@ -433,7 +433,7 @@ export const laundryRepo = {
     deliveryFee?: number
     paidAmount?: number
     paymentStatus?: 'pending' | 'partial' | 'paid'
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     deliveredBy?: string | null
     accessoriesJson?: string | null
     inspectionNotes?: string | null
@@ -588,7 +588,7 @@ export const laundryRepo = {
     customerPhone?: string
     durationMinutes?: number
     rentalAmount?: number
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     paymentStatus?: 'pending' | 'paid'
     machines?: {
       machineId: string
@@ -987,7 +987,7 @@ export const laundryRepo = {
     tenantId: string
     customerName?: string
     customerPhone?: string
-    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod?: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     paymentStatus?: 'pending' | 'paid'
     rentalId?: string
     orderId?: string
@@ -1193,32 +1193,6 @@ export const laundryRepo = {
   // ==========================================================================
   listServices(params: { tenantId: string; includeInactive?: boolean }): LaundryServiceRow[] {
     const db = getDb()
-    try {
-      db.exec(`ALTER TABLE laundry_services_catalog ADD COLUMN service_type TEXT DEFAULT 'lavado'`)
-    } catch {
-      // La columna ya existe
-    }
-
-    // Auto-clasificar registros existentes por nombre cuando aún no tengan tipo explícito
-    try {
-      db.prepare(`
-        UPDATE laundry_services_catalog
-        SET service_type = CASE
-          WHEN lower(name) LIKE '%planch%' THEN 'planchado'
-          WHEN lower(name) LIKE '%lavad%' OR lower(name) LIKE '%secad%' OR lower(name) LIKE '%edred%' OR lower(name) LIKE '%cobertor%' THEN 'lavado'
-          ELSE COALESCE(service_type, 'otro')
-        END
-        WHERE tenant_id = ? AND (service_type IS NULL OR service_type = '')
-      `).run(params.tenantId)
-      db.prepare(`
-        UPDATE laundry_services_catalog
-        SET service_type = 'planchado'
-        WHERE tenant_id = ? AND lower(name) LIKE '%planch%' AND service_type = 'lavado'
-      `).run(params.tenantId)
-    } catch {
-      // ignore
-    }
-
     let query = `SELECT * FROM laundry_services_catalog WHERE tenant_id = ?`
     if (!params.includeInactive) {
       query += ` AND is_active = 1`
@@ -1248,11 +1222,6 @@ export const laundryRepo = {
     isActive?: boolean
   }): { ok: boolean; id: string } {
     const db = getDb()
-    try {
-      db.exec(`ALTER TABLE laundry_services_catalog ADD COLUMN service_type TEXT DEFAULT 'lavado'`)
-    } catch {
-      // La columna ya existe
-    }
     const id = params.id || `srv-${uuidv4()}`
     const serviceType: 'lavado' | 'planchado' | 'otro' =
       params.serviceType === 'planchado' || params.serviceType === 'otro' || params.serviceType === 'lavado'
@@ -1345,18 +1314,28 @@ export const laundryRepo = {
       args.push(term, term, term)
     }
 
-    query += ` ORDER BY o.created_at DESC`
+    query += ` ORDER BY o.created_at DESC LIMIT 300`
     const rows = db.prepare(query).all(...args) as any[]
+    if (rows.length === 0) return []
 
-    return rows.map((r) => {
-      const items = db
-        .prepare(`SELECT * FROM laundry_order_items WHERE tenant_id = ? AND order_id = ?`)
-        .all(params.tenantId, r.id)
-      return {
-        ...r,
-        items
-      }
-    })
+    const placeholders = rows.map(() => '?').join(', ')
+    const allItems = db
+      .prepare(
+        `SELECT * FROM laundry_order_items WHERE tenant_id = ? AND order_id IN (${placeholders})`
+      )
+      .all(params.tenantId, ...rows.map((r) => r.id)) as any[]
+
+    const itemsByOrder = new Map<string, any[]>()
+    for (const item of allItems) {
+      const list = itemsByOrder.get(item.order_id)
+      if (list) list.push(item)
+      else itemsByOrder.set(item.order_id, [item])
+    }
+
+    return rows.map((r) => ({
+      ...r,
+      items: itemsByOrder.get(r.id) ?? []
+    }))
   },
 
   getOrderById(params: { tenantId: string; id: string }): LaundryOrderRow | null {
@@ -1510,6 +1489,56 @@ export const laundryRepo = {
       params.id
     )
     return { ok: true }
+  },
+
+  /**
+   * CobroDirecto · Lavandería: liquida una orden con un pago CoDi ya
+   * confirmado (regla completa de pey). Idempotente: si la orden ya está
+   * pagada con CoDi, no hace nada y devuelve la orden.
+   *
+   * "Entrega liberada": en este sistema no existe un bloqueo de entrega
+   * separado — la entrega es un paso propio del operador (`status` →
+   * 'delivered', que estampa `delivered_at`). Al quedar el saldo en 0 con
+   * `payment_method='codi'`, la entrega ya no tiene cobro pendiente: el
+   * botón «Entregar y Cobrar» la entrega sin cobrar nada más. Por eso aquí
+   * NO se cambia `status`: marcar 'delivered' sin haber entregado la ropa
+   * falsificaría la entrega. Devuelve la orden actualizada.
+   */
+  applyCodiPayment(params: { tenantId: string; orderId: string }): LaundryOrderRow {
+    const db = getDb()
+    const tx = db.transaction(() => {
+      const order = db
+        .prepare(`SELECT * FROM laundry_orders WHERE tenant_id = ? AND id = ?`)
+        .get(params.tenantId, params.orderId) as LaundryOrderRow | undefined
+      if (!order) throw new Error('Orden de lavandería no encontrada')
+      if (order.status === 'cancelled') throw new Error('La orden está cancelada')
+      if (order.payment_status === 'paid' && order.payment_method === 'codi') return
+
+      const totalAmount = Number(order.total_amount || 0)
+      db.prepare(`
+        UPDATE laundry_orders
+        SET payment_status = 'paid',
+            payment_method = 'codi',
+            paid_amount = ?,
+            updated_at = datetime('now','utc'),
+            version = version + 1
+        WHERE tenant_id = ? AND id = ?
+      `).run(totalAmount, params.tenantId, params.orderId)
+
+      // Igual que payTicketByBarcode: las ventas de insumos de la orden
+      // quedan liquidadas con el mismo método.
+      db.prepare(`
+        UPDATE laundry_supply_sales
+        SET paid_amount = total_amount,
+            payment_method = 'codi',
+            updated_at = datetime('now','utc')
+        WHERE tenant_id = ? AND order_id = ?
+      `).run(params.tenantId, params.orderId)
+    })
+    tx()
+    const updated = this.getOrderById({ tenantId: params.tenantId, id: params.orderId })
+    if (!updated) throw new Error('Orden de lavandería no encontrada')
+    return updated
   },
 
   // ==========================================================================
@@ -1750,7 +1779,8 @@ export const laundryRepo = {
           COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN paid_amount ELSE 0 END), 0) as cash,
           COALESCE(SUM(CASE WHEN payment_method = 'card' THEN paid_amount ELSE 0 END), 0) as card,
           COALESCE(SUM(CASE WHEN payment_method = 'transfer' THEN paid_amount ELSE 0 END), 0) as transfer,
-          COALESCE(SUM(CASE WHEN payment_method = 'other' THEN paid_amount ELSE 0 END), 0) as other
+          COALESCE(SUM(CASE WHEN payment_method = 'other' THEN paid_amount ELSE 0 END), 0) as other,
+        COALESCE(SUM(CASE WHEN payment_method = 'codi' THEN paid_amount ELSE 0 END), 0) as codi
         FROM laundry_rentals
         WHERE tenant_id = ?
           AND date(created_at, 'localtime') >= ?
@@ -1768,7 +1798,8 @@ export const laundryRepo = {
           COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN paid_amount ELSE 0 END), 0) as cash,
           COALESCE(SUM(CASE WHEN payment_method = 'card' THEN paid_amount ELSE 0 END), 0) as card,
           COALESCE(SUM(CASE WHEN payment_method = 'transfer' THEN paid_amount ELSE 0 END), 0) as transfer,
-          COALESCE(SUM(CASE WHEN payment_method = 'other' THEN paid_amount ELSE 0 END), 0) as other
+          COALESCE(SUM(CASE WHEN payment_method = 'other' THEN paid_amount ELSE 0 END), 0) as other,
+        COALESCE(SUM(CASE WHEN payment_method = 'codi' THEN paid_amount ELSE 0 END), 0) as codi
         FROM laundry_orders
         WHERE tenant_id = ?
           AND date(created_at, 'localtime') >= ?
@@ -1945,7 +1976,8 @@ export const laundryRepo = {
           cash: Number(rentalSummary?.cash || 0) + Number(orderSummary?.cash || 0),
           card: Number(rentalSummary?.card || 0) + Number(orderSummary?.card || 0),
           transfer: Number(rentalSummary?.transfer || 0) + Number(orderSummary?.transfer || 0),
-          other: Number(rentalSummary?.other || 0) + Number(orderSummary?.other || 0)
+          other: Number(rentalSummary?.other || 0) + Number(orderSummary?.other || 0),
+          codi: Number(rentalSummary?.codi || 0) + Number(orderSummary?.codi || 0)
         }
       },
       rows
@@ -2336,7 +2368,7 @@ export const laundryRepo = {
         operationalStatus,
         operationalStatusLabel,
         paymentStatus,
-        paymentMethod: (first.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other',
+        paymentMethod: (first.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other' | 'codi',
         rentalsSubtotal,
         suppliesSubtotal,
         servicesSubtotal: 0,
@@ -2412,7 +2444,7 @@ export const laundryRepo = {
         operationalStatus: orderRow.status,
         operationalStatusLabel: statusLabels[orderRow.status] || orderRow.status,
         paymentStatus,
-        paymentMethod: (orderRow.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other',
+        paymentMethod: (orderRow.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other' | 'codi',
         rentalsSubtotal: 0,
         suppliesSubtotal,
         servicesSubtotal,
@@ -2466,7 +2498,7 @@ export const laundryRepo = {
         operationalStatus: 'completed',
         operationalStatusLabel: 'Venta de Insumos en Mostrador',
         paymentStatus,
-        paymentMethod: (standaloneSupplySale.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other',
+        paymentMethod: (standaloneSupplySale.payment_method || 'cash') as 'cash' | 'card' | 'transfer' | 'other' | 'codi',
         rentalsSubtotal: 0,
         suppliesSubtotal: totalAmount,
         servicesSubtotal: 0,
@@ -2569,7 +2601,7 @@ export const laundryRepo = {
   payTicketByBarcode(params: {
     tenantId: string
     barcode: string
-    paymentMethod: 'cash' | 'card' | 'transfer' | 'other'
+    paymentMethod: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     amountPaid?: number
     extraSupplies?: { supplyId: string; description: string; quantity: number; unitPrice: number }[]
   }) {
@@ -2826,7 +2858,10 @@ export const laundryRepo = {
               WHERE tenant_id = ? AND id = ?
             `).run(it.quantity, params.tenantId, it.supply_id)
           }
-          db.prepare(`DELETE FROM laundry_supply_sales WHERE id = ?`).run(s.id)
+          db.prepare(`DELETE FROM laundry_supply_sales WHERE tenant_id = ? AND id = ?`).run(
+            params.tenantId,
+            s.id
+          )
         }
 
         machineCodeStr = machinesFreed.length > 0 ? machinesFreed.join(', ') : 'Sala de Máquinas'
@@ -2857,7 +2892,10 @@ export const laundryRepo = {
             WHERE tenant_id = ? AND id = ?
           `).run(it.quantity, params.tenantId, it.supply_id)
         }
-        db.prepare(`DELETE FROM laundry_supply_sales WHERE id = ?`).run(supplySale.id)
+        db.prepare(`DELETE FROM laundry_supply_sales WHERE tenant_id = ? AND id = ?`).run(
+          params.tenantId,
+          supplySale.id
+        )
         machineCodeStr = 'Caja de Insumos'
       }
 
@@ -2990,11 +3028,17 @@ export const laundryRepo = {
         )
 
         // Obtener código de máquina si está asociado a un ticket de ciclo
-        const sale = db.prepare(`SELECT * FROM laundry_supply_sales WHERE id = ?`).get(item.sale_id) as any
+        const sale = db
+          .prepare(`SELECT * FROM laundry_supply_sales WHERE tenant_id = ? AND id = ?`)
+          .get(params.tenantId, item.sale_id) as any
         if (sale?.rental_id) {
-          const rental = db.prepare(`SELECT machine_id FROM laundry_rentals WHERE id = ?`).get(sale.rental_id) as any
+          const rental = db
+            .prepare(`SELECT machine_id FROM laundry_rentals WHERE tenant_id = ? AND id = ?`)
+            .get(params.tenantId, sale.rental_id) as any
           if (rental?.machine_id) {
-            const m = db.prepare(`SELECT code FROM laundry_machines WHERE id = ?`).get(rental.machine_id) as any
+            const m = db
+              .prepare(`SELECT code FROM laundry_machines WHERE tenant_id = ? AND id = ?`)
+              .get(params.tenantId, rental.machine_id) as any
             machineCodeStr = m?.code || ''
           }
         }
@@ -3006,7 +3050,9 @@ export const laundryRepo = {
         if (!rental) throw new Error('No se encontró la renta de máquina a retirar.')
 
         cancelledAmount = Number(rental.total_amount || 0)
-        const m = db.prepare(`SELECT code FROM laundry_machines WHERE id = ?`).get(rental.machine_id) as any
+        const m = db
+          .prepare(`SELECT code FROM laundry_machines WHERE tenant_id = ? AND id = ?`)
+          .get(params.tenantId, rental.machine_id) as any
         machineCodeStr = m?.code || ''
         concept = `Retiro de máquina ${machineCodeStr} del ticket ${code}`
 
@@ -3129,7 +3175,7 @@ export const laundryRepo = {
   updateTicketPaymentMethod(params: {
     tenantId: string
     ticketBarcode: string
-    newPaymentMethod: 'cash' | 'card' | 'transfer' | 'other'
+    newPaymentMethod: 'cash' | 'card' | 'transfer' | 'other' | 'codi'
     reason?: string
     userId?: string
     adminUser: string
