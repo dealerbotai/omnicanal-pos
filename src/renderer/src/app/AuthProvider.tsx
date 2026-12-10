@@ -61,10 +61,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback(
     (permission: Permission) => {
-      if (session?.role === 'superadmin') return true
+      if (session?.isSuperAdmin || session?.role === 'superadmin') return true
+      if (session?.permissions?.includes(permission)) return true
       return roleCan(session?.role ?? null, permission)
     },
-    [session?.role]
+    [session?.isSuperAdmin, session?.role, session?.permissions]
   )
 
   const hasModule = useCallback(

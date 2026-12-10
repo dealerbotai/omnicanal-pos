@@ -76,11 +76,6 @@ function mapRowToTechnicalSheet(row: RawTechnicalSheetDbRow): TechnicalSheetRow 
     line: row.line || null,
     lastCode: row.last_code || null,
     gender: row.gender || null,
-    photosJson: row.photos_json || null,
-    specificationsJson: row.specifications_json || null,
-    bomItemsJson: row.bom_items_json || null,
-    laborItemsJson: row.labor_items_json || null,
-    indirectCostItemsJson: row.indirect_cost_items_json || null,
     photos,
     specifications,
     bomItems,
@@ -111,12 +106,18 @@ export class SqliteTechnicalSheetsRepository implements ITechnicalSheetsReposito
   public async list(params: { tenantId: string; search?: string }): Promise<TechnicalSheetRow[]> {
     const db = this.db()
     const search = params.search?.trim()
+    const summaryCols = `id, tenant_id, product_id, model_name, folio, project_name, stage, design_id,
+      customer_ref, color_name, line, last_code, gender,
+      NULL as photos_json, NULL as specifications_json,
+      bom_items_json, labor_items_json, indirect_cost_items_json,
+      total_materials_cost_per_pair, total_labor_cost_per_pair, total_indirect_cost_per_pair,
+      realizo_name, recibio_name, notes, created_at, updated_at`
 
     if (search) {
       const term = `%${search}%`
       const rows = db
         .prepare(
-          `SELECT * FROM product_technical_sheets
+          `SELECT ${summaryCols} FROM product_technical_sheets
            WHERE tenant_id = ? AND (
              model_name LIKE ? OR
              folio LIKE ? OR
@@ -132,7 +133,7 @@ export class SqliteTechnicalSheetsRepository implements ITechnicalSheetsReposito
 
     const rows = db
       .prepare(
-        `SELECT * FROM product_technical_sheets
+        `SELECT ${summaryCols} FROM product_technical_sheets
          WHERE tenant_id = ?
          ORDER BY model_name ASC`
       )
@@ -231,7 +232,8 @@ export class SqliteTechnicalSheetsRepository implements ITechnicalSheetsReposito
         realizo_name = excluded.realizo_name,
         recibio_name = excluded.recibio_name,
         notes = excluded.notes,
-        updated_at = excluded.updated_at`
+        updated_at = excluded.updated_at
+      WHERE product_technical_sheets.tenant_id = excluded.tenant_id`
     ).run(
       record.id,
       record.tenantId,

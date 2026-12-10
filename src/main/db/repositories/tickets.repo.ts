@@ -108,16 +108,29 @@ export function getTicket(scope: TicketScope, id: string): SupportTicket | null 
   )
 }
 
-export function listTicketComments(ticketId: string, includeInternal: boolean): SupportTicketComment[] {
+export function listTicketComments(
+  ticketId: string,
+  includeInternal: boolean,
+  tenantId?: string
+): SupportTicketComment[] {
+  const where = ['ticket_id = ?']
+  const args: unknown[] = [ticketId]
+  if (tenantId) {
+    where.push('tenant_id = ?')
+    args.push(tenantId)
+  }
+  if (!includeInternal) {
+    where.push('is_internal = 0')
+  }
   const rows = getDb()
     .prepare(
       `SELECT id, ticket_id as ticketId, kind, author_id as authorId, author_name as authorName,
               body, is_internal as isInternal, created_at as createdAt
        FROM support_ticket_comments
-       WHERE ticket_id = ? ${includeInternal ? '' : 'AND is_internal = 0'}
+       WHERE ${where.join(' AND ')}
        ORDER BY created_at ASC, rowid ASC`
     )
-    .all(ticketId) as any[]
+    .all(...args) as any[]
   return rows.map((r) => ({ ...r, isInternal: !!r.isInternal }))
 }
 
@@ -226,8 +239,8 @@ export function addTicketComment(params: {
     isInternal: params.isInternal
   })
   getDb()
-    .prepare("UPDATE support_tickets SET updated_at = datetime('now','utc') WHERE id = ?")
-    .run(params.ticket.id)
+    .prepare("UPDATE support_tickets SET updated_at = datetime('now','utc') WHERE id = ? AND tenant_id = ?")
+    .run(params.ticket.id, params.ticket.tenantId)
   return getTicket({ tenantId: null }, params.ticket.id)!
 }
 
@@ -266,8 +279,10 @@ export function updateTicket(params: {
   if (params.assignedTo !== undefined && (params.assignedTo || null) !== t.assignedTo) {
     if (params.assignedTo) {
       const agent = db
-        .prepare('SELECT id, COALESCE(display_name, username) as name FROM users WHERE id = ? AND is_active = 1')
-        .get(params.assignedTo) as { id: string; name: string } | undefined
+        .prepare(
+          "SELECT id, COALESCE(display_name, username) as name FROM users WHERE id = ? AND is_active = 1 AND (tenant_id = ? OR role = 'superadmin')"
+        )
+        .get(params.assignedTo, t.tenantId) as { id: string; name: string } | undefined
       if (!agent) throw new Error('Usuario asignado no encontrado')
       sets.push('assigned_to = ?', 'assigned_to_name = ?')
       args.push(agent.id, agent.name)
@@ -289,7 +304,11 @@ export function updateTicket(params: {
   if (events.length === 0) return t
 
   const tx = db.transaction(() => {
-    db.prepare(`UPDATE support_tickets SET ${sets.join(', ')} WHERE id = ?`).run(...args, t.id)
+    db.prepare(`UPDATE support_tickets SET ${sets.join(', ')} WHERE id = ? AND tenant_id = ?`).run(
+      ...args,
+      t.id,
+      t.tenantId
+    )
     for (const body of events) {
       insertComment({
         ticketId: t.id,

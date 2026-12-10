@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid'
+import type { SupplierRow } from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
 export type SupplierInput = {
@@ -28,7 +29,7 @@ export function listSuppliers(params: {
   includeInactive?: boolean
   limit?: number
   offset?: number
-}) {
+}): SupplierRow[] {
   const db = getDb()
   const limit = Math.min(Math.max(params.limit ?? 100, 1), 300)
   const offset = Math.max(params.offset ?? 0, 0)
@@ -48,13 +49,13 @@ export function listSuppliers(params: {
        ORDER BY s.name ASC
        LIMIT ? OFFSET ?`
     )
-    .all(...args)
+    .all(...args) as SupplierRow[]
 }
 
-export function getSupplierById(params: { tenantId: string; id: string }) {
+export function getSupplierById(params: { tenantId: string; id: string }): SupplierRow | null {
   const db = getDb()
   const row = db.prepare(`${BASE_SELECT} WHERE s.tenant_id=? AND s.id=?`).get(params.tenantId, params.id)
-  return (row as any) || null
+  return (row as SupplierRow | undefined) || null
 }
 
 function nextSupplierCode(db: any, tenantId: string) {
@@ -123,7 +124,7 @@ export function saveSupplier(input: SupplierInput) {
   })
 
   const id = run()
-  return getSupplierById({ tenantId: input.tenantId, id })
+  return getSupplierById({ tenantId: input.tenantId, id })!
 }
 
 export function removeSupplier(params: { tenantId: string; id: string }) {

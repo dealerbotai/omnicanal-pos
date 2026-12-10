@@ -35,6 +35,10 @@ const providerInstances = new Map<DataProviderKind, DataProviderContainer>()
 const fallbackSqliteDomainRepos = new Map<string, unknown>()
 let activeProviderKind: DataProviderKind = 'sqlite'
 
+export function hasDataProvider(kind: DataProviderKind): boolean {
+  return providerFactories.has(kind)
+}
+
 export function registerDataProvider(kind: DataProviderKind, factory: DataProviderFactory): void {
   providerFactories.set(kind, factory)
   providerInstances.delete(kind)
@@ -68,15 +72,23 @@ export function getDataProvider(kind: DataProviderKind = activeProviderKind): Da
   return instance
 }
 
+export function resolveDomainRepository<K extends keyof DomainRepositoryMap>(
+  domainKey: K,
+  defaultSqliteFactory?: () => DomainRepositoryMap[K]
+): DomainRepositoryMap[K]
+export function resolveDomainRepository<TRepo>(
+  domainKey: string,
+  defaultSqliteFactory?: () => TRepo
+): TRepo
 export function resolveDomainRepository<TRepo>(
   domainKey: keyof DomainRepositoryMap | (string & {}),
-  defaultSqliteFactory: () => TRepo
+  defaultSqliteFactory?: () => TRepo
 ): TRepo {
   const provider = getDataProvider()
   const custom = provider.domainRepositories?.[domainKey] as TRepo | undefined
   if (custom) return custom
 
-  if (provider.kind === 'sqlite') {
+  if (provider.kind === 'sqlite' && defaultSqliteFactory) {
     if (!fallbackSqliteDomainRepos.has(domainKey)) {
       fallbackSqliteDomainRepos.set(domainKey, defaultSqliteFactory())
     }

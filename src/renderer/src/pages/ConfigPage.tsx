@@ -27,6 +27,7 @@ import {
 import type {
   AssistantConfigInfo,
   CodiConfigInfo,
+  CodiConnectionTestResult,
   CompanyColorItem,
   CompanyDynamicConfig,
   CompanyDynamicParam,
@@ -81,6 +82,8 @@ export function ConfigPage() {
   const [peyKeyInput, setPeyKeyInput] = useState('')
   const [peyBankInput, setPeyBankInput] = useState('')
   const [savingCodi, setSavingCodi] = useState(false)
+  const [testingCodi, setTestingCodi] = useState(false)
+  const [codiTest, setCodiTest] = useState<CodiConnectionTestResult | null>(null)
 
   useEffect(() => {
     Promise.all([
@@ -324,6 +327,7 @@ export function ConfigPage() {
     setSavingCodi(true)
     setNotice('')
     setError('')
+    setCodiTest(null)
     try {
       const payload: { tenantId: string; apiKey?: string; bankAccountId?: string } = {
         tenantId: TENANT_ID
@@ -349,6 +353,7 @@ export function ConfigPage() {
     setSavingCodi(true)
     setNotice('')
     setError('')
+    setCodiTest(null)
     try {
       const updated = await window.posApi.codi.saveConfig({ tenantId: TENANT_ID, apiKey: '' })
       setCodiConfig(updated)
@@ -358,6 +363,20 @@ export function ConfigPage() {
       setError(errMessage(e))
     } finally {
       setSavingCodi(false)
+    }
+  }
+
+  async function testCodiConnection() {
+    setTestingCodi(true)
+    setError('')
+    setCodiTest(null)
+    try {
+      const result = await window.posApi.codi.testConnection({ tenantId: TENANT_ID })
+      setCodiTest(result)
+    } catch (e) {
+      setCodiTest({ ok: false, mode: codiConfig?.mode || 'demo', message: errMessage(e) })
+    } finally {
+      setTestingCodi(false)
     }
   }
 
@@ -1217,7 +1236,19 @@ export function ConfigPage() {
                 </Field>
               </div>
 
+              {codiTest ? (
+                <Alert variant={codiTest.ok ? 'success' : 'warning'}>
+                  <span className="font-semibold">
+                    {codiTest.ok ? 'Conexión CoDi correcta' : 'No se pudo validar CoDi'}
+                  </span>
+                  <span className="mt-1 block text-xs">{codiTest.message}</span>
+                </Alert>
+              ) : null}
+
               <div className="flex items-center justify-end gap-2">
+                <Button variant="secondary" loading={testingCodi} onClick={() => void testCodiConnection()}>
+                  Probar conexión
+                </Button>
                 {codiConfig?.hasApiKey && codiConfig.apiKeySource === 'settings' ? (
                   <Button variant="ghost" size="sm" loading={savingCodi} onClick={clearPeyKey}>
                     Borrar llave de pey

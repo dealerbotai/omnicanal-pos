@@ -6,9 +6,14 @@ export type TourStep = {
 
 const GLOBAL_STEPS: TourStep[] = [
   {
-    target: 'global-sidebar',
-    title: 'Menú lateral',
-    body: 'Aquí cambias de área y de módulo. Puedes contraerlo con Ctrl + B para ganar espacio.'
+    target: 'global-launcher',
+    title: 'Launcher de módulos',
+    body: 'Regresa en un clic a la Consola Central para abrir cualquier módulo del sistema.'
+  },
+  {
+    target: 'global-search',
+    title: 'Cargar módulo (Ctrl + K)',
+    body: 'Pulsa Ctrl + K en cualquier momento para buscar y cargar otro módulo o consultar productos sin salir del teclado.'
   },
   {
     target: 'global-topbar',

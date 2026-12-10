@@ -1,6 +1,7 @@
 import { IPC_CHANNELS } from '../../shared/ipc-channels'
 import { registerModularIpcHandler } from '../core/ipc/create-ipc-handler'
 import { resolvePlatformService } from '../modules/platform/platform.service'
+import { getSession } from '../security/auth'
 import { cancelTenantCloudSync, syncQueueToSupabase } from '../services/cloud-sync.service'
 import {
   syncLicensesWithOwnServer,
@@ -13,7 +14,21 @@ export function registerLicenseHandlers(): void {
       channel: IPC_CHANNELS.licenses.list,
       tenantScoped: false
     },
-    () => resolvePlatformService().licenses.list()
+    async () => {
+      const rows = await resolvePlatformService().licenses.list()
+      const session = getSession()
+      const canSeeSecrets = Boolean(
+        session &&
+          (session.isSuperAdmin || session.permissions.includes('licenses.view'))
+      )
+      if (canSeeSecrets) return rows
+      // Pre-login (LoginPage) solo requiere metadatos públicos para elegir empresa activa.
+      return rows.map((t) => ({
+        ...t,
+        licenseKey: null,
+        adminUser: null
+      }))
+    }
   )
 
   registerModularIpcHandler(

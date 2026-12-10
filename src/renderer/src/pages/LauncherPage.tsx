@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BarChart3,
   BookOpen,
   Boxes,
   Briefcase,
@@ -10,10 +11,12 @@ import {
   ClipboardList,
   Factory,
   FileSpreadsheet,
+  FileUp,
   Fingerprint,
   FlaskConical,
   KeyRound,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Moon,
   ReceiptText,
@@ -24,7 +27,6 @@ import {
   ShoppingBag,
   ShoppingCart,
   Sparkles,
-  Store,
   Sun,
   Table2,
   Tag,
@@ -40,9 +42,15 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../app/AuthProvider'
 import { NAV_ITEMS } from '../app/navigation'
+import mainLogo from '../assets/logolimpio.webp'
 import { ROLES, type Permission } from '@shared/auth/permissions'
 import { TENANT_ID, getActiveWarehouse, money } from '../lib/helpers'
-import { OmniAssistantDock } from '../components/assistant/OmniAssistantDock'
+const OmniAssistantDock = lazy(() =>
+  import('../components/assistant/OmniAssistantDock').then((m) => ({
+    default: m.OmniAssistantDock
+  }))
+)
+import { useFunctionShortcuts } from '../hooks/useFunctionShortcuts'
 import { useTheme } from '../hooks/useTheme'
 import '../styles/launcher-apple.css'
 
@@ -107,6 +115,8 @@ export function LauncherPage() {
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const activeWarehouse = getActiveWarehouse()
+
+  useFunctionShortcuts({ can })
 
   useEffect(() => {
     const tid = session?.tenantId || TENANT_ID
@@ -200,6 +210,15 @@ export function LauncherPage() {
         icon: Wallet
       },
       {
+        id: 'reports',
+        title: 'Reportes de Venta y Cortes',
+        subtitle: 'Ingresos, métodos de pago, utilidad e indicadores comerciales',
+        category: 'Ventas & Caja',
+        to: '/reports',
+        permission: 'reports.view',
+        icon: BarChart3
+      },
+      {
         id: 'inventory',
         title: 'Inventario y Matriz de Tallas',
         subtitle: 'Existencias por almacén, corridas, costos y ajustes',
@@ -212,6 +231,16 @@ export function LauncherPage() {
           s.lowStock > 0
             ? { text: `${s.lowStock} stock bajo`, tone: 'warning' }
             : { text: `${s.products} SKUs`, tone: 'neutral' }
+      },
+      {
+        id: 'import',
+        title: 'Importar Catálogo Excel / CSV',
+        subtitle: 'Carga masiva de modelos, corridas, códigos y existencias',
+        category: 'Inventarios & Calzado',
+        to: '/import',
+        permission: 'import.view',
+        shortcut: 'F10',
+        icon: FileUp
       },
       {
         id: 'label-designer',
@@ -365,6 +394,16 @@ export function LauncherPage() {
         icon: ShieldCheck
       },
       {
+        id: 'users',
+        title: 'Usuarios y Permisos (ACL)',
+        subtitle: 'Cuentas de operadores, roles y acceso granular por módulo',
+        category: 'Omnicanal & Sistema',
+        to: '/users',
+        permission: 'users.view',
+        shortcut: 'F11',
+        icon: Users
+      },
+      {
         id: 'licenses',
         title: 'Empresas y Licencias',
         subtitle: 'Administración de razones sociales, módulos habilitados y límites',
@@ -382,6 +421,15 @@ export function LauncherPage() {
         permission: 'config.view',
         shortcut: 'F12',
         icon: Settings
+      },
+      {
+        id: 'tickets',
+        title: 'Service Desk y Soporte',
+        subtitle: 'Reporte de incidencias, solicitudes operativas y seguimiento',
+        category: 'Omnicanal & Sistema',
+        to: '/tickets',
+        permission: 'tickets.create',
+        icon: LifeBuoy
       },
       {
         id: 'help',
@@ -508,9 +556,11 @@ export function LauncherPage() {
                 className="h-7 w-7 rounded object-contain bg-white p-0.5 shrink-0"
               />
             ) : (
-              <div className="h-8 w-8 rounded-md bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Store size={16} />
-              </div>
+              <img
+                src={mainLogo}
+                alt="Omnicanal POS"
+                className="h-8 w-auto max-w-[180px] object-contain shrink-0"
+              />
             )}
             <div className="leading-tight min-w-0">
               <p className="font-bold text-sm tracking-tight text-white truncate">
@@ -872,7 +922,9 @@ export function LauncherPage() {
         </div>
       </footer>
 
-      <OmniAssistantDock />
+      <Suspense fallback={null}>
+        <OmniAssistantDock />
+      </Suspense>
     </div>
   )
 }

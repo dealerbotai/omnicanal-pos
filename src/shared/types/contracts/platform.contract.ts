@@ -1,4 +1,5 @@
 import type { Permission, Role } from '../../auth/permissions'
+import type { BiometricEvent, BiometricHardwareStatus } from './operations.contract'
 
 /**
  * Contratos segregados de Plataforma, Seguridad/Auth, Licencias, Sincronización,
@@ -31,6 +32,20 @@ export type AuthUserInput = {
   customPermissions?: Permission[] | null
 }
 
+export type UserAccountRow = {
+  id: string
+  tenantId: string
+  username: string
+  displayName: string
+  role: Role
+  isActive: number
+  allowedModules?: string[] | null
+  customPermissions?: Permission[] | null
+  lastLoginAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface AuthApiContract {
   login: (params: {
     username: string
@@ -40,8 +55,8 @@ export interface AuthApiContract {
   }) => Promise<AuthSession>
   logout: () => Promise<{ ok: boolean }>
   session: () => Promise<AuthSession | null>
-  usersList: (params: { tenantId: string }) => Promise<any[]>
-  usersSave: (params: AuthUserInput) => Promise<any>
+  usersList: (params: { tenantId: string }) => Promise<UserAccountRow[]>
+  usersSave: (params: AuthUserInput) => Promise<UserAccountRow | null>
 }
 
 export type TenantLicenseInfo = {
@@ -142,12 +157,42 @@ export interface SyncBridgeTestResult {
   message: string
 }
 
+export interface SyncRecentItem {
+  id: string
+  entityType: string
+  entityId: string
+  operation: string
+  status: string
+  attempts: number
+  lastError: string | null
+  updatedAt: string
+}
+
+export interface SyncStatusSummary {
+  pending: number
+  byStatus: Record<string, number>
+  lastError: string | null
+  lastAttemptAt: string | null
+  recent: SyncRecentItem[]
+  isOnline?: boolean
+}
+
+export interface SyncCloudResult {
+  ok: boolean
+  isOnline?: boolean
+  processedCount?: number
+  pulledCount?: number
+  message?: string
+  [key: string]: unknown
+}
+
 export interface SyncApiContract {
   queueSize: (params: { tenantId: string }) => Promise<number>
-  getStatus: (params: { tenantId: string }) => Promise<any>
+  getStatus: (params: { tenantId: string }) => Promise<SyncStatusSummary>
   runNow: (params: {
     tenantId: string
-  }) => Promise<{ processed: number; pulled?: number; cloud?: any }>
+    forceFull?: boolean
+  }) => Promise<{ processed: number; pulled?: number; cloud?: SyncCloudResult }>
   getBridgeConfig: () => Promise<SyncBridgeConfigInfo>
   saveBridgeConfig: (params: SaveSyncBridgeConfigInput) => Promise<SyncBridgeConfigInfo>
   testBridgeConnection: (params?: { url?: string }) => Promise<SyncBridgeTestResult>
@@ -237,10 +282,41 @@ export interface PredefinedExcelFile {
   description: string
 }
 
+export interface TenantContextSummary {
+  tenantId: string
+  warehouseId: string
+  roleType: 'warehouse' | 'pos' | 'mixed'
+  companyName: string
+  logoDataUrl: string | null
+}
+
+export interface SystemStatsSummary {
+  products: number
+  units: number
+  lowStock: number
+  salesToday: number
+  salesTodayTotal: number
+  pendingSync: number
+}
+
+export type WindowStateInfo = {
+  isMaximized: boolean
+  isFullScreen: boolean
+  isMac: boolean
+}
+
+export interface WindowControlsApiContract {
+  state: () => Promise<WindowStateInfo | null>
+  minimize: () => Promise<void>
+  toggleMaximize: () => Promise<WindowStateInfo | null>
+  close: () => Promise<void>
+  onStateChanged: (listener: (state: WindowStateInfo) => void) => () => void
+}
+
 export interface SystemApiContract {
-  getTenantContext: () => Promise<any | null>
+  getTenantContext: () => Promise<TenantContextSummary | null>
   health: () => Promise<{ ok: boolean; version: string }>
-  stats: (params: { tenantId: string }) => Promise<any>
+  stats: (params: { tenantId: string }) => Promise<SystemStatsSummary>
   getCompanyConfig: (params?: { tenantId?: string }) => Promise<CompanyDynamicConfig>
   saveCompanyConfig: (params: SaveCompanyDynamicConfigInput) => Promise<CompanyDynamicConfig>
   pickImageDataUrl: () => Promise<{
@@ -248,6 +324,14 @@ export interface SystemApiContract {
     canceled?: boolean
     dataUrl?: string
     filename?: string
+  }>
+  readClipboard: (params?: {
+    includeImage?: boolean
+    includeText?: boolean
+  }) => Promise<{
+    ok: boolean
+    text: string
+    imageDataUrl: string | null
   }>
   openExcelViewerWindow: (filePath?: string) => Promise<{ ok: boolean }>
   selectExcelFileDialog: () => Promise<{ ok: boolean; filePath?: string; canceled?: boolean }>
@@ -287,7 +371,7 @@ export type RecordAuditLogInput = {
   entityType?: string | null
   entityId?: string | null
   description: string
-  details?: Record<string, any> | null
+  details?: Record<string, unknown> | null
   ipAddress?: string | null
   status?: 'success' | 'failed' | 'blocked'
 }
@@ -318,7 +402,7 @@ export interface AuditApiContract {
 }
 
 export interface UpdaterApiContract {
-  check: () => Promise<{ ok: boolean; updateInfo?: any; message?: string }>
+  check: () => Promise<{ ok: boolean; updateInfo?: Record<string, unknown> | null; message?: string }>
   download: () => Promise<{ ok: boolean; message?: string }>
   install: () => Promise<{ ok: boolean }>
 }
@@ -406,6 +490,30 @@ export type PosRealtimeChannel =
   | 'pos:biometric:status'
   | 'pos:updater:status'
   | 'pos:network:status'
+  | 'pos:excel:load-file'
+  | 'pos:window:state-changed'
+
+export interface PosRealtimeEventPayloadMap {
+  'pos:sync:progress': {
+    phase: 'start' | 'done' | string
+    processed?: number
+    pulled?: number
+    cloud?: SyncCloudResult
+    [key: string]: unknown
+  }
+  'pos:biometric:event': BiometricEvent
+  'pos:biometric:status': BiometricHardwareStatus
+  'pos:updater:status': {
+    status?: string
+    version?: string
+    progress?: number
+    message?: string
+    [key: string]: unknown
+  }
+  'pos:network:status': { isOnline: boolean }
+  'pos:excel:load-file': { filePath?: string } | string
+  'pos:window:state-changed': WindowStateInfo
+}
 
 export type TicketType = 'incident' | 'change_request' | 'area_request' | 'anomaly' | 'support'
 export type TicketPriority = 'low' | 'medium' | 'high' | 'critical'

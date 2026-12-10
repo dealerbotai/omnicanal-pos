@@ -1120,9 +1120,10 @@ export function getProductionScheduleById(params: {
     scheduleId: schedule.id,
     limit: 200
   })
+  const prebuiltLookup = buildTenantCardLookup(db, params.tenantId)
   const orders: ProductionOrderDetail[] = orderRows.map((o) => ({
     ...o,
-    items: loadOrderItems(db, params.tenantId, o.id)
+    items: loadOrderItems(db, params.tenantId, o.id, prebuiltLookup)
   }))
 
   const workOrders = listProductionWorkOrders({
@@ -2145,28 +2146,39 @@ export function listProductionMaterialPurchases(params: {
     )
     .all(...args) as any[]
 
-  const itemsStmt = db.prepare(
-    `SELECT
-       id,
-       tenant_id as tenantId,
-       purchase_id as purchaseId,
-       material_id as materialId,
-       material_code as materialCode,
-       material_name as materialName,
-       category,
-       unit,
-       quantity_ordered as quantityOrdered,
-       quantity_received as quantityReceived,
-       unit_cost as unitCost,
-       line_total as lineTotal,
-       notes
-     FROM production_material_purchase_items
-     WHERE tenant_id = ? AND purchase_id = ?`
-  )
+  if (rows.length === 0) return []
+  const placeholders = rows.map(() => '?').join(', ')
+  const allItems = db
+    .prepare(
+      `SELECT
+         id,
+         tenant_id as tenantId,
+         purchase_id as purchaseId,
+         material_id as materialId,
+         material_code as materialCode,
+         material_name as materialName,
+         category,
+         unit,
+         quantity_ordered as quantityOrdered,
+         quantity_received as quantityReceived,
+         unit_cost as unitCost,
+         line_total as lineTotal,
+         notes
+       FROM production_material_purchase_items
+       WHERE tenant_id = ? AND purchase_id IN (${placeholders})`
+    )
+    .all(params.tenantId, ...rows.map((r) => r.id)) as ProductionMaterialPurchaseItemRow[]
+
+  const itemsByPurchase = new Map<string, ProductionMaterialPurchaseItemRow[]>()
+  for (const item of allItems) {
+    const arr = itemsByPurchase.get(item.purchaseId)
+    if (arr) arr.push(item)
+    else itemsByPurchase.set(item.purchaseId, [item])
+  }
 
   return rows.map((r) => ({
     ...r,
-    items: itemsStmt.all(params.tenantId, r.id) as ProductionMaterialPurchaseItemRow[]
+    items: itemsByPurchase.get(r.id) ?? []
   }))
 }
 
@@ -2450,30 +2462,41 @@ export function listProductionMaterialDispatches(params: {
 
   if (rows.length === 0) return []
 
-  const itemStmt = db.prepare(
-    `SELECT
-      i.id,
-      i.tenant_id as tenantId,
-      i.dispatch_id as dispatchId,
-      i.material_id as materialId,
-      i.material_code as materialCode,
-      i.material_name as materialName,
-      i.category,
-      i.unit,
-      i.quantity,
-      i.unit_cost as unitCost,
-      i.line_total as lineTotal,
-      i.notes,
-      i.created_at as createdAt,
-      i.updated_at as updatedAt
-    FROM production_material_dispatch_items i
-    WHERE i.tenant_id = ? AND i.dispatch_id = ?
-    ORDER BY i.created_at ASC`
-  )
+  if (rows.length === 0) return []
+  const placeholders = rows.map(() => '?').join(', ')
+  const allItems = db
+    .prepare(
+      `SELECT
+        i.id,
+        i.tenant_id as tenantId,
+        i.dispatch_id as dispatchId,
+        i.material_id as materialId,
+        i.material_code as materialCode,
+        i.material_name as materialName,
+        i.category,
+        i.unit,
+        i.quantity,
+        i.unit_cost as unitCost,
+        i.line_total as lineTotal,
+        i.notes,
+        i.created_at as createdAt,
+        i.updated_at as updatedAt
+      FROM production_material_dispatch_items i
+      WHERE i.tenant_id = ? AND i.dispatch_id IN (${placeholders})
+      ORDER BY i.created_at ASC`
+    )
+    .all(params.tenantId, ...rows.map((r) => r.id)) as ProductionMaterialDispatchItemRow[]
+
+  const itemsByDispatch = new Map<string, ProductionMaterialDispatchItemRow[]>()
+  for (const item of allItems) {
+    const arr = itemsByDispatch.get(item.dispatchId)
+    if (arr) arr.push(item)
+    else itemsByDispatch.set(item.dispatchId, [item])
+  }
 
   return rows.map((r) => ({
     ...r,
-    items: itemStmt.all(params.tenantId, r.id) as ProductionMaterialDispatchItemRow[]
+    items: itemsByDispatch.get(r.id) ?? []
   }))
 }
 

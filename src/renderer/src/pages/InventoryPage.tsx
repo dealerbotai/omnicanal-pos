@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Boxes, Camera, Download, FileSpreadsheet, Flame, Pencil, Plus, Printer, ShieldAlert, Sparkles, Tag, Trash2 } from 'lucide-react'
 import { TENANT_ID, errMessage, getActiveWarehouse, money } from '../lib/helpers'
@@ -254,10 +254,24 @@ export function InventoryPage() {
     }
   }
 
+  const didInitSearchRef = useRef(false)
+
   useEffect(() => {
     void load('', getActiveWarehouse())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!didInitSearchRef.current) {
+      didInitSearchRef.current = true
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void load(q, warehouseId)
+    }, 300)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q])
 
   async function adjust(row: Row, delta: number) {
     setBusyKey(row.inventoryId)
@@ -452,14 +466,32 @@ export function InventoryPage() {
     })
   }
 
-  const clearanceCount = items.filter((i) => Boolean(i.isClearance)).length
+  const clearanceCount = useMemo(
+    () => items.filter((i) => Boolean(i.isClearance)).length,
+    [items]
+  )
   const regularCount = items.length - clearanceCount
 
-  const displayedItems = items.filter((r) => {
-    if (filterTab === 'clearance') return Boolean(r.isClearance)
-    if (filterTab === 'regular') return !r.isClearance
-    return true
-  })
+  const displayedItems = useMemo(
+    () =>
+      items.filter((r) => {
+        if (filterTab === 'clearance') return Boolean(r.isClearance)
+        if (filterTab === 'regular') return !r.isClearance
+        return true
+      }),
+    [items, filterTab]
+  )
+
+  const filteredTotals = useMemo(() => {
+    let totalValue = 0
+    let totalUnits = 0
+    for (const r of displayedItems) {
+      const avail = Number(r.quantityAvailable) || 0
+      totalValue += unitPrice(r) * Math.max(0, avail)
+      totalUnits += avail
+    }
+    return { totalValue, totalUnits }
+  }, [displayedItems])
 
   const currentWarehouse = warehouses.find((w) => w.id === warehouseId)
   const warehouseLabel = currentWarehouse?.name || currentWarehouse?.code || warehouseId
@@ -842,17 +874,10 @@ export function InventoryPage() {
                     Total filtrado ({displayedItems.length.toLocaleString('es-MX')} registros)
                   </TD>
                   <TDMoney className="font-bold">
-                    {money(
-                      displayedItems.reduce(
-                        (acc, r) => acc + unitPrice(r) * Math.max(0, Number(r.quantityAvailable) || 0),
-                        0
-                      )
-                    )}
+                    {money(filteredTotals.totalValue)}
                   </TDMoney>
                   <TD align="right" className="font-mono text-xs font-bold text-ink nums">
-                    {displayedItems
-                      .reduce((acc, r) => acc + (Number(r.quantityAvailable) || 0), 0)
-                      .toLocaleString('es-MX')}{' '}
+                    {filteredTotals.totalUnits.toLocaleString('es-MX')}{' '}
                     u.
                   </TD>
                   {canAdjust ? <TD colSpan={3} /> : null}

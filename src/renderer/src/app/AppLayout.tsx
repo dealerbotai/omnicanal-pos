@@ -1,22 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { NavLink as RouterNavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BookOpen,
-  ChevronDown,
   ChevronRight,
   Compass,
   DownloadCloud,
   HelpCircle,
-  KeyRound,
   LayoutGrid,
   LogOut,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   Search,
   ShieldCheck,
-  Store,
   Sun,
   Warehouse,
   Wifi,
@@ -24,28 +19,58 @@ import {
 } from 'lucide-react'
 import { useAuth } from './AuthProvider'
 import { NAV_ITEMS } from './navigation'
-import { WORKSPACES, WORKSPACE_ORDER, workspaceForPath, accentForPath, type WorkspaceId } from './workspaces'
+import { WORKSPACES, workspaceForPath, accentForPath } from './workspaces'
 import { useFunctionShortcuts } from '../hooks/useFunctionShortcuts'
 import { ROLES } from '@shared/auth/permissions'
 import { getActiveWarehouse, TENANT_ID } from '../lib/helpers'
-import { OmniAssistantDock } from '../components/assistant/OmniAssistantDock'
-import { ContextualHelpModal } from '../components/help/ContextualHelpModal'
-import { ScreenOnboardingTour } from '../components/help/ScreenOnboardingTour'
 import { findScreenTour } from '../components/help/tour-data'
-import { CommandPalette } from '../components/navigation/CommandPalette'
+import { ContextualHelpModal } from '../components/help/ContextualHelpModal'
+import { TrafficLights } from '../components/ui/TrafficLights'
+import mainLogoMark from '../assets/logolimpio-mark.webp'
 import { useTheme } from '../hooks/useTheme'
 
-const SIDEBAR_STORAGE_KEY = 'omnicanal.sidebarCollapsed'
+const OmniAssistantDock = lazy(() =>
+  import('../components/assistant/OmniAssistantDock').then((m) => ({
+    default: m.OmniAssistantDock
+  }))
+)
+const ScreenOnboardingTour = lazy(() =>
+  import('../components/help/ScreenOnboardingTour').then((m) => ({
+    default: m.ScreenOnboardingTour
+  }))
+)
+const CommandPalette = lazy(() =>
+  import('../components/navigation/CommandPalette').then((m) => ({
+    default: m.CommandPalette
+  }))
+)
+
+function FooterClock() {
+  const [clock, setClock] = useState(() =>
+    new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+  )
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setClock(new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))
+    }, 15000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  return (
+    <span className="inline-flex items-center gap-1 text-slate-300 font-mono">
+      <ShieldCheck size={11} className="text-blue-400" aria-hidden="true" />
+      {clock}
+    </span>
+  )
+}
 
 export function AppLayout() {
-  const { session, can, logout, isSuperAdmin, hasModule } = useAuth()
+  const { session, can, logout } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
-  )
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine)
   const [updaterInfo, setUpdaterInfo] = useState<{
     status: 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'error'
@@ -56,57 +81,9 @@ export function AppLayout() {
   const [helpModalOpen, setHelpModalOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [userCollapsedPref, setUserCollapsedPref] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
 
   const workspaceId = workspaceForPath(location.pathname)
   const onboardingTour = useMemo(() => findScreenTour(location.pathname), [location.pathname])
-  const [openGroups, setOpenGroups] = useState<Record<WorkspaceId, boolean>>(() => ({
-    pos: true,
-    inventory: true,
-    commercial: false,
-    production: false,
-    logistics: false,
-    laundry: false,
-    checador: false,
-    system: false
-  }))
-
-  // Asegurar que el grupo del área activa esté desplegado en el sidebar
-  useEffect(() => {
-    setOpenGroups((prev) => (prev[workspaceId] ? prev : { ...prev, [workspaceId]: true }))
-  }, [workspaceId])
-
-  // En Mostrador POS colapsar automáticamente a modo iconos si el usuario no lo ha forzado en sesión
-  const [posManualOverride, setPosManualOverride] = useState<boolean | null>(null)
-  useEffect(() => {
-    if (!location.pathname.startsWith('/pos')) {
-      setPosManualOverride(null)
-    }
-  }, [location.pathname])
-
-  const collapsed = location.pathname.startsWith('/pos')
-    ? (posManualOverride ?? true)
-    : userCollapsedPref
-
-  function toggleSidebar() {
-    if (location.pathname.startsWith('/pos')) {
-      setPosManualOverride((prev) => !(prev ?? true))
-      return
-    }
-    setUserCollapsedPref((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
-      } catch {}
-      return next
-    })
-  }
 
   const [companyBrand, setCompanyBrand] = useState<{
     companyName: string
@@ -154,40 +131,23 @@ export function AppLayout() {
     }
   }, [])
 
-  // Atajos globales del contenedor: Ctrl+K (Paleta de comandos) y Ctrl+B (Alternar Sidebar)
+  // Atajo global del contenedor: Ctrl+K (Paleta de comandos para cargar módulos)
   useEffect(() => {
     function onGlobalKey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         e.stopPropagation()
         setPaletteOpen((v) => !v)
-        return
-      }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault()
-        toggleSidebar()
       }
     }
     window.addEventListener('keydown', onGlobalKey)
     return () => window.removeEventListener('keydown', onGlobalKey)
-  }, [location.pathname])
+  }, [])
 
   useFunctionShortcuts({ can })
 
   const currentWorkspace = WORKSPACES[workspaceId]
   const activeWarehouse = getActiveWarehouse()
-
-  const groupedSections = useMemo(() => {
-    return WORKSPACE_ORDER.map((wsId) => {
-      const ws = WORKSPACES[wsId]
-      const items = NAV_ITEMS.filter((item) => {
-        if (item.workspace !== wsId) return false
-        const modId = item.to.replace(/^\//, '')
-        return can(item.permission) && hasModule(modId)
-      })
-      return { ws, items }
-    }).filter((s) => s.items.length > 0)
-  }, [can, hasModule])
 
   const activeNavItem = useMemo(
     () =>
@@ -247,13 +207,6 @@ export function AppLayout() {
     session?.displayName
   ])
 
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setClock(new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))
-    }, 15000)
-    return () => window.clearInterval(id)
-  }, [])
-
   async function onLogout() {
     await logout()
     navigate('/login', { replace: true })
@@ -271,203 +224,69 @@ export function AppLayout() {
         Saltar al contenido principal
       </a>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* SIDEBAR LATERAL EMPRESARIAL COLAPSABLE */}
-        <aside
-          data-tour="global-sidebar"
-          aria-label="Navegación principal del sistema"
-          className={`apple-sidebar bg-slate-900/65 text-slate-200 border-r border-white/5 backdrop-blur-xl backdrop-saturate-150 flex flex-col shrink-0 transition-[width] duration-200 ${
-            collapsed ? 'w-14' : 'w-56'
-          }`}
-        >
-          {/* Marca e Interruptor de Colapso */}
-          <div className="apple-sidebar-header h-11 px-2.5 border-b border-white/5 flex items-center justify-between gap-2 shrink-0">
-            {!collapsed ? (
-              <button
-                type="button"
-                onClick={() => navigate('/')}
-                title="Ir a Consola Central"
-                className="apple-sidebar-brand flex items-center gap-2 min-w-0 text-left font-sans hover:opacity-90 cursor-pointer"
-              >
-                {companyBrand.logoDataUrl ? (
-                  <img
-                    src={companyBrand.logoDataUrl}
-                    alt={companyBrand.companyName}
-                    className="h-6 w-6 rounded bg-white object-contain p-0.5 shrink-0"
-                  />
-                ) : (
-                  <span className="h-6 w-6 rounded bg-brand-600 text-white flex items-center justify-center shrink-0">
-                    <Store size={13} />
-                  </span>
-                )}
-                <span className="text-xs font-bold text-white truncate">
-                  {companyBrand.companyName}
-                </span>
-              </button>
-            ) : null}
-
+      <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
+        {/* Cabecera Superior Esbelta (44px) */}
+        <header data-tour="global-topbar" data-window-drag="true" className="apple-topbar h-11 bg-surface border-b border-line px-3.5 flex items-center justify-between gap-3 shrink-0">
+          {/* Semáforo de ventana + Regreso al Launcher + Miga de Pan Contextual */}
+          <div className="flex items-center gap-2 min-w-0">
+          <TrafficLights className="mr-1" />
+          <div className="flex items-center gap-2 min-w-0 text-xs">
             <button
               type="button"
-              onClick={toggleSidebar}
-              title={collapsed ? 'Expandir menú lateral (Ctrl+B)' : 'Contraer menú lateral (Ctrl+B)'}
-              aria-label={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
-              className={`apple-sidebar-toggle p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200 cursor-pointer ${
-                collapsed ? 'mx-auto' : 'shrink-0'
-              }`}
-            >
-              {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-            </button>
-          </div>
-
-          {/* Accesos Globales: Consola Central + Buscador Ctrl+K */}
-          <div className="apple-sidebar-quick p-2 border-b border-white/5 space-y-1 shrink-0">
-            <button
-              type="button"
+              data-tour="global-launcher"
               onClick={() => navigate('/')}
-              title="Consola Central de Operaciones"
-              className={`w-full flex items-center gap-2.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-all duration-200 cursor-pointer ${
-                collapsed ? 'justify-center h-8' : 'px-2.5 h-8'
-              }`}
+              title="Volver a la Consola Central (Launcher)"
+              aria-label="Volver al Launcher de módulos"
+              className="inline-flex items-center gap-1.5 h-7 px-2 rounded-md bg-surface-sunken hover:bg-surface-muted border border-line text-ink hover:text-brand-600 font-semibold transition-colors cursor-pointer shrink-0"
             >
-              <LayoutGrid size={15} className="text-blue-400 shrink-0" />
-              {!collapsed ? <span className="truncate">Consola Central</span> : null}
+              {companyBrand.logoDataUrl ? (
+                <img
+                  src={companyBrand.logoDataUrl}
+                  alt={companyBrand.companyName}
+                  className="h-4 w-4 rounded bg-white object-contain shrink-0"
+                />
+              ) : (
+                <img
+                  src={mainLogoMark}
+                  alt="Omnicanal POS"
+                  className="h-4 w-4 object-contain shrink-0"
+                />
+              )}
+              <LayoutGrid size={13} className="text-brand-600 dark:text-brand-400 shrink-0" />
+              <span className="hidden sm:inline">Launcher</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              title="Ir a módulo o buscar producto (Ctrl+K)"
-              className={`apple-sidebar-search w-full flex items-center justify-between gap-2 rounded-full text-xs bg-black/25 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-all duration-200 cursor-pointer ${
-                collapsed ? 'justify-center h-8' : 'px-2.5 h-8'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Search size={14} className="text-slate-400 shrink-0" />
-                {!collapsed ? <span className="truncate text-[11px]">Ir a…</span> : null}
-              </span>
-              {!collapsed ? (
-                <kbd className="apple-sidebar-shortcut text-[10px] font-mono text-slate-300 bg-white/10 px-1.5 py-0.5 rounded-full border border-white/10">
-                  Ctrl+K
-                </kbd>
-              ) : null}
-            </button>
+            <span className="h-4 w-px bg-line hidden sm:inline-block shrink-0" aria-hidden="true" />
 
-            {isSuperAdmin ? (
-              <RouterNavLink
-                to="/licenses"
-                title="Empresas y Licencias"
-                className={({ isActive }) =>
-                  `w-full flex items-center gap-2.5 rounded-xl text-xs font-medium transition-all duration-200 ${
-                    collapsed ? 'justify-center h-8' : 'px-2.5 h-8'
-                  } ${
-                    isActive
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-white/5'
-                  }`
-                }
-              >
-                <KeyRound size={14} className="shrink-0" />
-                {!collapsed ? <span className="truncate">Empresas y Licencias</span> : null}
-              </RouterNavLink>
-            ) : null}
+            <span className="text-ink-muted font-medium hidden md:inline truncate">
+              {currentWorkspace.shortName}
+            </span>
+            <ChevronRight size={13} className="text-ink-muted hidden md:inline shrink-0" />
+            <span className="font-semibold text-ink truncate">
+              {activeNavItem?.label ||
+                (location.pathname === '/licenses'
+                  ? 'Empresas y Licencias'
+                  : currentWorkspace.name)}
+            </span>
+          </div>
           </div>
 
-          {/* Árbol de Navegación por Áreas Operativas */}
-          <nav className="apple-sidebar-nav flex-1 overflow-y-auto py-2 px-2 space-y-2">
-            {groupedSections.map(({ ws, items }) => {
-              const isOpen = openGroups[ws.id]
-              return (
-                <div key={ws.id}>
-                  {!collapsed ? (
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() =>
-                        setOpenGroups((prev) => ({ ...prev, [ws.id]: !prev[ws.id] }))
-                      }
-                      className="apple-sidebar-section w-full flex items-center justify-between px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer"
-                    >
-                      <span className="truncate">{ws.shortName}</span>
-                      {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    </button>
-                  ) : (
-                    <div className="h-px bg-white/5 my-1.5 mx-1" aria-hidden="true" />
-                  )}
-
-                  {collapsed || isOpen ? (
-                    <div className="space-y-0.5 mt-0.5">
-                      {items.map((item) => {
-                        const Icon = item.icon
-                        return (
-                          <RouterNavLink
-                            key={item.to}
-                            to={item.to}
-                            end={item.end}
-                            title={`${item.fullLabel}${item.shortcut ? ` (${item.shortcut})` : ''}`}
-                            className={({ isActive }) =>
-                              [
-                                'apple-sidebar-link flex items-center rounded-xl text-xs transition-all duration-200',
-                                collapsed ? 'justify-center h-8 w-full' : 'justify-between gap-2 px-2.5 py-1.5',
-                                isActive
-                                  ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold shadow-sm'
-                                  : 'text-slate-300 hover:bg-white/5 hover:text-white font-medium'
-                              ].join(' ')
-                            }
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              <Icon size={15} className="shrink-0" aria-hidden="true" />
-                              {!collapsed ? <span className="truncate">{item.label}</span> : null}
-                            </span>
-                            {!collapsed && item.shortcut ? (
-                              <kbd className="apple-sidebar-shortcut text-[9px] font-mono text-slate-300 bg-white/10 px-1.5 py-0.5 rounded-full border border-white/10 opacity-90 shrink-0">
-                                {item.shortcut}
-                              </kbd>
-                            ) : null}
-                          </RouterNavLink>
-                        )
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </nav>
-        </aside>
-
-        {/* COLUMNA DERECHA: CABECERA COMPACTA + CONTENIDO */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* Cabecera Superior Esbelta (44px) */}
-          <header data-tour="global-topbar" className="apple-topbar h-11 bg-surface border-b border-line px-3.5 flex items-center justify-between gap-3 shrink-0">
-            {/* Miga de Pan Contextual */}
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <span className="text-ink-muted font-medium hidden sm:inline truncate">
-                {currentWorkspace.shortName}
-              </span>
-              <ChevronRight size={13} className="text-ink-muted hidden sm:inline shrink-0" />
-              <span className="font-semibold text-ink truncate">
-                {activeNavItem?.label ||
-                  (location.pathname === '/licenses'
-                    ? 'Empresas y Licencias'
-                    : currentWorkspace.name)}
-              </span>
-            </div>
-
-            {/* Utilidades Operativas Derechas */}
-            <div className="flex items-center gap-2 shrink-0">
-              {/* Buscador Global Rápido */}
-              <button
-                type="button"
-                data-tour="global-search"
-                onClick={() => setPaletteOpen(true)}
-                title="Buscar módulo, SKU o acción (Ctrl+K)"
-                className="hidden md:inline-flex items-center gap-2 h-7 px-2.5 rounded-md bg-surface-sunken hover:bg-surface-muted border border-line text-xs text-ink-soft hover:text-ink transition-colors cursor-pointer"
-              >
-                <Search size={13} className="text-ink-muted" />
-                <span>Buscar o ir a…</span>
-                <kbd className="text-[10px] font-mono text-ink-muted bg-surface px-1 rounded border border-line">
-                  Ctrl+K
-                </kbd>
-              </button>
+          {/* Utilidades Operativas Derechas */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Buscador Global Rápido */}
+            <button
+              type="button"
+              data-tour="global-search"
+              onClick={() => setPaletteOpen(true)}
+              title="Cargar módulo, buscar SKU o acción (Ctrl+K)"
+              className="inline-flex items-center gap-2 h-7 px-2.5 rounded-md bg-surface-sunken hover:bg-surface-muted border border-line text-xs text-ink-soft hover:text-ink transition-colors cursor-pointer"
+            >
+              <Search size={13} className="text-ink-muted" />
+              <span className="hidden sm:inline">Ir a módulo…</span>
+              <kbd className="hidden sm:inline text-[10px] font-mono text-ink-muted bg-surface px-1 rounded border border-line">
+                Ctrl+K
+              </kbd>
+            </button>
 
               {/* Sucursal Activa */}
               <div data-tour="global-warehouse" className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-surface-muted border border-line text-[11px] text-ink-soft">
@@ -607,7 +426,6 @@ export function AppLayout() {
               <Outlet />
             </div>
           </main>
-        </div>
       </div>
 
       {/* BARRA DE ESTADO INFERIOR EN LENGUAJE DE NEGOCIO */}
@@ -630,31 +448,35 @@ export function AppLayout() {
 
         <div className="flex items-center gap-3 shrink-0">
           <span className="hidden lg:inline text-slate-400">
-            <strong className="text-slate-300 font-mono">Ctrl+K</strong> Ir a… ·{' '}
-            <strong className="text-slate-300 font-mono">Ctrl+B</strong> Menú ·{' '}
+            <strong className="text-slate-300 font-mono">Ctrl+K</strong> Cargar módulo ·{' '}
             <strong className="text-slate-300 font-mono">Ctrl+Espacio</strong> Asistente
           </span>
           <span className="text-slate-700 hidden lg:inline">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-300 font-mono">
-            <ShieldCheck size={11} className="text-blue-400" aria-hidden="true" />
-            {clock}
-          </span>
+          <FooterClock />
         </div>
       </footer>
 
-      <OmniAssistantDock />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <ContextualHelpModal
-        open={helpModalOpen}
-        onClose={() => setHelpModalOpen(false)}
-        pathname={location.pathname}
-      />
-      <ScreenOnboardingTour
-        open={onboardingOpen}
-        onClose={() => setOnboardingOpen(false)}
-        steps={onboardingTour.steps}
-        routeKey={onboardingTour.key}
-      />
+      <Suspense fallback={null}>
+        <OmniAssistantDock />
+        {paletteOpen ? (
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        ) : null}
+        {onboardingOpen ? (
+          <ScreenOnboardingTour
+            open={onboardingOpen}
+            onClose={() => setOnboardingOpen(false)}
+            steps={onboardingTour.steps}
+            routeKey={onboardingTour.key}
+          />
+        ) : null}
+      </Suspense>
+      {helpModalOpen ? (
+        <ContextualHelpModal
+          open={helpModalOpen}
+          onClose={() => setHelpModalOpen(false)}
+          pathname={location.pathname}
+        />
+      ) : null}
     </div>
   )
 }

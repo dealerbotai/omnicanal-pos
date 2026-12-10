@@ -1,16 +1,66 @@
-import { BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
+import fs from 'fs'
 import { is } from '@electron-toolkit/utils'
 import path from 'path'
+import { IPC_CHANNELS } from '../../shared/ipc-channels'
+
+function resolveWindowIcon(): string | undefined {
+  const candidates = [
+    path.join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.png'),
+    path.join(process.resourcesPath, 'resources', 'icon.png'),
+    path.join(app.getAppPath(), 'resources', 'icon.png'),
+    path.join(app.getAppPath(), 'build', 'icon.ico')
+  ]
+  return candidates.find((p) => {
+    try {
+      return fs.existsSync(p)
+    } catch {
+      return false
+    }
+  })
+}
+
+
+
 
 let checadorKioskWin: BrowserWindow | null = null
 let excelViewerWin: BrowserWindow | null = null
+
+const IS_MAC = process.platform === 'darwin'
+
+/**
+ * Ventanas sin barra de título nativa (Windows/Linux) o con semáforo nativo
+ * translúcido (macOS). Los tres puntos se dibujan en el renderer en Windows/Linux.
+ */
+const FRAME_OPTIONS = IS_MAC
+  ? ({ titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 15 } })
+  : ({ frame: false as const })
+
+function broadcastWindowState(win: BrowserWindow): void {
+  const send = (): void => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send(IPC_CHANNELS.windowControls.stateChanged, {
+      isMaximized: win.isMaximized(),
+      isFullScreen: win.isFullScreen(),
+      isMac: IS_MAC
+    })
+  }
+  win.on('maximize', send)
+  win.on('unmaximize', send)
+  win.on('enter-full-screen', send)
+  win.on('leave-full-screen', send)
+}
 
 export function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 1024,
+    minHeight: 640,
     show: true,
     autoHideMenuBar: true,
+    icon: resolveWindowIcon(),
+    ...FRAME_OPTIONS,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -21,6 +71,7 @@ export function createWindow(): BrowserWindow {
   })
 
   win.maximize()
+  broadcastWindowState(win)
 
   win.on('ready-to-show', () => {
     win.maximize()
@@ -74,6 +125,8 @@ export function openChecadorKioskWindow(): BrowserWindow {
     autoHideMenuBar: true,
     title: 'Checador LFT — Ventana Operativa en Tiempo Real',
     backgroundColor: '#020617',
+    icon: resolveWindowIcon(),
+    ...FRAME_OPTIONS,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -84,6 +137,7 @@ export function openChecadorKioskWindow(): BrowserWindow {
   })
 
   checadorKioskWin = win
+  broadcastWindowState(win)
 
   win.on('ready-to-show', () => {
     win.setFullScreen(true)
@@ -143,6 +197,8 @@ export function openExcelViewerWindow(initialFilePath?: string): BrowserWindow {
     autoHideMenuBar: true,
     title: 'Visor de Hojas de Cálculo Excel — Omnicanal POS',
     backgroundColor: '#0f172a',
+    icon: resolveWindowIcon(),
+    ...FRAME_OPTIONS,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -153,6 +209,7 @@ export function openExcelViewerWindow(initialFilePath?: string): BrowserWindow {
   })
 
   excelViewerWin = win
+  broadcastWindowState(win)
 
   win.on('ready-to-show', () => {
     win.show()

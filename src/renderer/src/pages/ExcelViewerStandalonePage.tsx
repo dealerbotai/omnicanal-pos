@@ -16,6 +16,7 @@ import {
   TableProperties
 } from 'lucide-react'
 import type { ExcelSheetData, PredefinedExcelFile } from '@shared/types/pos-api'
+import { TrafficLights } from '../components/ui/TrafficLights'
 
 export function ExcelViewerStandalonePage() {
   const [currentFilePath, setCurrentFilePath] = useState<string>('')
@@ -213,8 +214,9 @@ export function ExcelViewerStandalonePage() {
   return (
     <div className="flex flex-col h-screen bg-slate-950 text-slate-100 font-sans select-text">
       {/* HEADER SUPERIOR MULTITAREA */}
-      <header className="bg-slate-900 border-b border-slate-800 px-4 py-2.5 shrink-0 flex flex-wrap items-center justify-between gap-3 shadow-md">
+      <header data-window-drag="true" className="bg-slate-900 border-b border-slate-800 px-4 py-2.5 shrink-0 flex flex-wrap items-center justify-between gap-3 shadow-md">
         <div className="flex items-center gap-3 min-w-0">
+          <TrafficLights className="mr-1" />
           <div className="flex items-center gap-2 bg-emerald-950/80 border border-emerald-700/80 text-emerald-300 px-2.5 py-1 rounded-md shadow-xs shrink-0">
             <FileSpreadsheet size={16} className="text-emerald-400" />
             <span className="text-xs font-mono font-bold tracking-tight">EXCEL VIEWER</span>

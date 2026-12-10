@@ -247,15 +247,16 @@ export const HELP_ARTICLES: HelpArticleSection[] = [
     summary:
       'Documenta cada modelo con sus materiales (BOM), mermas, mano de obra a destajo y simulación de explosión de insumos.',
     steps: [
-      'Registra datos generales del modelo, horma, corrida, etapa y fotografías de referencia.',
-      'En "Estructura BOM & Costos", agrega materiales con consumo por par, fracciones de mano de obra y costos indirectos.',
-      'Agrega Costos Indirectos con concepto manual (renta, energía, fletes) y su costo por par.',
+      'Navega por las 6 sub-pestañas sin scroll (1. Fotos y Muestra, 2. Corte, 3. Pespunte y Bordado, 4. Montado y Acabado, 5. Adorno y Empaque, 6. Notas y Otros) con contadores de avance por segmento.',
+      'Usa "Importar Excel" para cargar un archivo (.xlsx / .xlsm / .xls) con una o varias hojas donde cada hoja crea o actualiza un modelo y extrae sus imágenes incrustadas.',
+      'En "Estructura BOM & Costos", alterna entre las sub-pestañas Materiales (BOM), Mano de Obra y Costos Indirectos manuales viendo el resumen superior fijo.',
       'Revisa el resumen: materiales + mano de obra + indirectos = costo total por par y por lote.',
       'Usa "Imprimir Ficha" para la Ficha Técnica Muestras de 3 hojas y "Hoja de Costos" para el desglose.'
     ],
     tips: [
       'Los costos de piel curtida en Tenería se actualizan automáticamente en el catálogo de materiales.',
-      'La Ficha Técnica Muestras imprime la imagen principal en la hoja 1 y las demás fotografías en 2 columnas en la hoja 3.',
+      'Puedes usar "Copiar Ficha" y "Pegar Portapapeles" (o Ctrl+V) en formato tabular por bloques compatible ida y vuelta con Excel, además de pegar imágenes directamente en cada recuadro fotográfico.',
+      'La Ficha Técnica Muestras imprime la imagen principal en la hoja 1 y las 2 tarjetas de identificación del modelo (ESTILO, HORMA, TUBO, CHINELA, TIPO DE SUELA) en la hoja 3, junto con las fotos adicionales si existen.',
       'Puedes lanzar el onboarding interactivo desde el botón "Onboarding" de la barra superior para ver cada elemento iluminado.'
     ]
   },

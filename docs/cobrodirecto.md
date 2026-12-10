@@ -31,6 +31,13 @@ venta solo cuando el pago queda confirmado. El cliente paga con su app bancaria
   como `peyApiKey`) o con las variables de entorno `PEY_API_KEY` y
   `PEY_BANK_ACCOUNT_ID` (el entorno tiene prioridad). La llave nunca se muestra
   en la UI ni se escribe en el log de auditoría.
+- **Probar conexión:** el botón `Probar conexión` de esa tarjeta llama a
+  `pos:codi:testConnection`. En modo real genera un QR CoDi con importe `0`
+  (la spec permite que el pagador capture el importe; no mueve dinero ni guarda
+  el cobro) para validar la llave. Si pey responde `INVALID_STATE`
+  ("API key does not have CoDi enabled"), hay que habilitar el producto CoDi
+  para esa llave/cuenta en el portal de pey: sin eso el modo real no puede
+  mostrar el QR.
 
 ## Idempotencia y doble pago
 
@@ -97,7 +104,12 @@ verificación HMAC-SHA256 con el secreto `whsec_...`). Ver
   `transaction_id`); el primero es principal, el resto extra.
 - `codi_webhook_events`: eventos de webhook recibidos (fase 2).
 
-Además, `sale_payments.method` ahora acepta `'codi'`.
+Además, `sale_payments.method` ahora acepta `'codi'`. En lavandería,
+`laundry_rentals.payment_method` y `laundry_supply_sales.payment_method` también
+aceptan `'codi'` (migración idempotente `ensureLaundryPaymentMethodsAcceptCodi`
+en `runMigrations`, que reconstruye las tablas conservando filas). Sin esa
+migración, liquidar una orden con CoDi y ventas de insumos fallaba con
+`CHECK constraint failed`.
 
 ## Canales IPC (`pos:codi:*`)
 
@@ -109,6 +121,8 @@ Además, `sale_payments.method` ahora acepta `'codi'`.
   con el pago CoDi confirmado.
 - `getConfig` / `saveConfig` — permiso `config.view` (la llave nunca se
   devuelve ni se audita).
+- `testConnection` — permiso `config.view`; valida la llave generando un QR
+  CoDi de importe `0` (no mueve dinero, no guarda cobro).
 
 ## Limitaciones conocidas (v1)
 

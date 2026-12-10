@@ -12,6 +12,16 @@ import {
   saveTenantWithLicense
 } from '../../repositories/licenses.repo'
 import { getStatus, queueSize, runNow } from '../../repositories/sync.repo'
+import {
+  addTicketComment,
+  createTicket,
+  getTicket,
+  listTicketAgents,
+  listTicketComments,
+  listTickets,
+  ticketStats,
+  updateTicket
+} from '../../repositories/tickets.repo'
 import { listUsers, saveUser } from '../../repositories/users.repo'
 
 export class SqlitePlatformRepository implements IPlatformRepository {
@@ -77,5 +87,17 @@ export class SqlitePlatformRepository implements IPlatformRepository {
     },
     getCompanyConfig: async (tenantId) => getCompanyConfig(tenantId),
     saveCompanyConfig: async (params) => saveCompanyConfig(params)
+  }
+
+  public readonly tickets: IPlatformRepository['tickets'] = {
+    list: async (scope, filters) => listTickets(scope, filters),
+    get: async (scope, id) => getTicket(scope, id),
+    listComments: async (ticketId, includeInternal, tenantId) =>
+      listTicketComments(ticketId, includeInternal, tenantId),
+    create: async (params) => createTicket(params),
+    addComment: async (params) => addTicketComment(params),
+    update: async (params) => updateTicket(params),
+    stats: async (scope) => ticketStats(scope),
+    listAgents: async (tenantId) => listTicketAgents(tenantId)
   }
 }

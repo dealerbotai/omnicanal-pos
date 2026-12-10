@@ -461,8 +461,8 @@ export function saveTanneryRecipe(input: SaveTanneryRecipeInput): TanneryRecipeR
     let order = 1
     for (const item of input.items || []) {
       const chem = db
-        .prepare('SELECT code, name FROM tannery_chemicals WHERE id = ?')
-        .get(item.chemicalId) as any
+        .prepare('SELECT code, name FROM tannery_chemicals WHERE tenant_id = ? AND id = ?')
+        .get(input.tenantId, item.chemicalId) as any
       insItem.run(
         uuidv4(),
         input.tenantId,
@@ -707,8 +707,8 @@ export function createTanneryBatch(input: CreateTanneryBatchInput): TanneryBatch
 
     for (const item of recipe.items || []) {
       const chem = db
-        .prepare('SELECT unit, unit_cost FROM tannery_chemicals WHERE id = ?')
-        .get(item.chemicalId) as any
+        .prepare('SELECT unit, unit_cost FROM tannery_chemicals WHERE tenant_id = ? AND id = ?')
+        .get(input.tenantId, item.chemicalId) as any
       const unitCost = Number(chem?.unitCost || 0)
       const theoreticalQty = round4((input.inputWeightKg * item.percentageOnHideWeight) / 100)
       const theoCost = round2(theoreticalQty * unitCost)
@@ -742,8 +742,8 @@ export function createTanneryBatch(input: CreateTanneryBatchInput): TanneryBatch
        SET theoretical_chemicals_cost = ?,
            actual_chemicals_cost = ?,
            total_batch_cost = ?
-       WHERE id = ?`
-    ).run(theoreticalChemicalsCost, theoreticalChemicalsCost, totalBatchCost, id)
+       WHERE tenant_id = ? AND id = ?`
+    ).run(theoreticalChemicalsCost, theoreticalChemicalsCost, totalBatchCost, input.tenantId, id)
   })
 
   tx()
@@ -775,8 +775,10 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
   const tx = db.transaction(() => {
     for (const c of input.consumptions) {
       const row = db
-        .prepare('SELECT * FROM tannery_batch_consumptions WHERE id = ? AND batch_id = ?')
-        .get(c.consumptionId, input.batchId) as any
+        .prepare(
+          'SELECT * FROM tannery_batch_consumptions WHERE tenant_id = ? AND id = ? AND batch_id = ?'
+        )
+        .get(input.tenantId, c.consumptionId, input.batchId) as any
       if (!row) continue
 
       const actualQty = Number(c.actualQtyKg) || 0
@@ -807,7 +809,7 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
              END,
              updated_at = ?,
              version = version + 1
-         WHERE id = ?`
+         WHERE tenant_id = ? AND id = ?`
       ).run(
         actualQty,
         varianceKg,
@@ -816,6 +818,7 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
         exceeds ? 1 : 0,
         exceeds ? 1 : 0,
         now,
+        input.tenantId,
         c.consumptionId
       )
 
@@ -826,13 +829,16 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
           `UPDATE tannery_chemicals
            SET stock_on_hand = MAX(0, stock_on_hand - ?),
                updated_at = ?
-           WHERE id = ?`
-        ).run(qtyDiff, now, row.chemical_id)
+           WHERE tenant_id = ? AND id = ?`
+        ).run(qtyDiff, now, input.tenantId, row.chemical_id)
       }
     }
 
     // Actualizar estado general del lote
-    const batch = db.prepare('SELECT * FROM tannery_batches WHERE id = ?').get(input.batchId) as any
+    const batch = db
+      .prepare('SELECT * FROM tannery_batches WHERE tenant_id = ? AND id = ?')
+      .get(input.tenantId, input.batchId) as any
+    if (!batch) throw new Error('Lote de tenería no encontrado.')
     const totalCost = Number(batch.raw_total_cost) + totalActualChemCost + Number(batch.labor_cost) + Number(batch.overhead_cost)
 
     db.prepare(
@@ -844,7 +850,7 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
            current_stage = CASE WHEN ? = 1 THEN 'bloqueado_variacion' ELSE current_stage END,
            updated_at = ?,
            version = version + 1
-       WHERE id = ?`
+       WHERE tenant_id = ? AND id = ?`
     ).run(
       totalActualChemCost,
       totalCost,
@@ -852,6 +858,7 @@ export function recordTanneryConsumptions(input: RecordTanneryConsumptionsInput)
       hasBlockAlert ? 1 : 0,
       hasBlockAlert ? 1 : 0,
       now,
+      input.tenantId,
       input.batchId
     )
   })
@@ -888,13 +895,14 @@ export function approveTanneryVariance(params: {
            justification = ?,
            requires_approval = 0,
            updated_at = ?
-       WHERE id = ? AND batch_id = ?`
+       WHERE tenant_id = ? AND id = ? AND batch_id = ?`
     ).run(
       params.approvedBy,
       now,
       sig,
       params.justification,
       now,
+      params.tenantId,
       params.consumptionId,
       params.batchId
     )
@@ -904,9 +912,9 @@ export function approveTanneryVariance(params: {
       db
         .prepare(
           `SELECT COUNT(*) as c FROM tannery_batch_consumptions
-           WHERE batch_id = ? AND approval_status = 'pending_supabase_approval'`
+           WHERE tenant_id = ? AND batch_id = ? AND approval_status = 'pending_supabase_approval'`
         )
-        .get(params.batchId) as any
+        .get(params.tenantId, params.batchId) as any
     )?.c || 0
 
     if (pendingCount === 0) {
@@ -916,8 +924,8 @@ export function approveTanneryVariance(params: {
              current_stage = 'acabado_medicion',
              has_variance_alert = 0,
              updated_at = ?
-         WHERE id = ?`
-      ).run(now, params.batchId)
+         WHERE tenant_id = ? AND id = ?`
+      ).run(now, params.tenantId, params.batchId)
     }
   })
 
@@ -944,14 +952,16 @@ export type RecordTanneryOutputInput = {
     outputDm2: number
     notes?: string
   }>
-  notes?: string
+  notes?: string | null
 }
 
 export function recordTanneryOutput(input: RecordTanneryOutputInput): TanneryBatchRow {
   const db = getDb()
   const now = new Date().toISOString()
 
-  const batch = db.prepare('SELECT * FROM tannery_batches WHERE id = ?').get(input.batchId) as any
+  const batch = db
+    .prepare('SELECT * FROM tannery_batches WHERE tenant_id = ? AND id = ?')
+    .get(input.tenantId, input.batchId) as any
   if (!batch) throw new Error('Lote de tenería no encontrado.')
 
   const totalOutputDm2 = round2(
@@ -977,7 +987,10 @@ export function recordTanneryOutput(input: RecordTanneryOutputInput): TanneryBat
 
   const tx = db.transaction(() => {
     // 1. Limpiar salidas previas si se está re-midiendo
-    db.prepare('DELETE FROM tannery_outputs WHERE batch_id = ?').run(input.batchId)
+    db.prepare('DELETE FROM tannery_outputs WHERE tenant_id = ? AND batch_id = ?').run(
+      input.tenantId,
+      input.batchId
+    )
 
     const insOut = db.prepare(
       `INSERT INTO tannery_outputs (
@@ -1053,10 +1066,11 @@ export function recordTanneryOutput(input: RecordTanneryOutputInput): TanneryBat
            merma_dm2 = ?,
            merma_pct = ?,
            unit_cost_per_dm2 = ?,
+           notes = COALESCE(?, notes),
            completed_at = ?,
            updated_at = ?,
            version = version + 1
-       WHERE id = ?`
+       WHERE tenant_id = ? AND id = ?`
     ).run(
       totalOutputDm2,
       actualYieldDm2PerKg,
@@ -1064,8 +1078,10 @@ export function recordTanneryOutput(input: RecordTanneryOutputInput): TanneryBat
       mermaDm2,
       mermaPct,
       realUnitCostPerDm2,
+      input.notes?.trim() || null,
       now,
       now,
+      input.tenantId,
       input.batchId
     )
   })

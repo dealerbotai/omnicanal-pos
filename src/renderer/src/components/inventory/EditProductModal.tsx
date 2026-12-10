@@ -2,18 +2,14 @@ import { useState, useRef, useEffect } from 'react'
 import {
   Camera,
   Check,
-  ExternalLink,
-  Flame,
-  Image as ImageIcon,
   Layers,
-  Link,
-  RotateCcw,
   Sparkles,
   Tag,
   Trash2,
   UploadCloud
-} from 'lucide-react'
-import { Button, Field, Input, Modal, Select, Textarea } from '../ui'
+} from "lucide-react"
+import { Button, Field, Input, Modal, Textarea } from "../ui"
+import type { CatalogProductRow } from "@shared/types/pos-api"
 import { optimizeImageToWebP, formatBytes, getEskinBootsBucketUrl } from '../../lib/image-optimizer'
 import { onImageFallback, productImage } from '../../lib/images'
 
@@ -46,7 +42,7 @@ interface EditProductModalProps {
   product: EditableProductRow | null
   tenantId: string
   warehouseId?: string
-  onSaved: (updatedProduct: any) => void
+  onSaved: (updatedProduct: CatalogProductRow | null) => void
 }
 
 type TabKey = 'general' | 'specs' | 'image'
@@ -159,6 +155,7 @@ export function EditProductModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!product) return
     if (!name.trim()) {
       setErrorMsg('El nombre del producto no puede estar vacío.')
       return
@@ -218,7 +215,13 @@ export function EditProductModal({
       size="xl"
       footer={
         <div className="flex items-center justify-between w-full">
-          <div className="text-xs text-rose-600 font-semibold">{errorMsg}</div>
+          <div className="text-xs font-semibold">
+            {errorMsg ? (
+              <span className="text-rose-600">{errorMsg}</span>
+            ) : successMsg ? (
+              <span className="text-emerald-600">{successMsg}</span>
+            ) : null}
+          </div>
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={onClose} disabled={saving}>
               Cancelar

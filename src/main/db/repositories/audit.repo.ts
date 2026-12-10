@@ -43,6 +43,8 @@ export type ListAuditLogsQuery = {
   severity?: AuditSeverity
   username?: string
   search?: string
+  startDate?: string
+  endDate?: string
   limit?: number
   offset?: number
 }
@@ -186,6 +188,17 @@ export function listAuditLogs(query: ListAuditLogsQuery): {
     whereClauses.push('(description LIKE ? OR action LIKE ? OR entity_id LIKE ?)')
     const s = `%${query.search.trim()}%`
     params.push(s, s, s)
+  }
+
+  if (query.startDate) {
+    whereClauses.push('created_at >= ?')
+    params.push(query.startDate.trim())
+  }
+
+  if (query.endDate) {
+    const endRaw = query.endDate.trim()
+    whereClauses.push('created_at <= ?')
+    params.push(endRaw.length === 10 ? `${endRaw}T23:59:59.999Z` : endRaw)
   }
 
   const whereStr = whereClauses.join(' AND ')

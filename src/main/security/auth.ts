@@ -174,13 +174,17 @@ export function getSession(): AuthSession | null {
   try {
     const db = getDb()
     const userRow = db
-      .prepare('SELECT role, is_active, allowed_modules, custom_permissions, display_name FROM users WHERE id = ?')
-      .get(session.userId) as any
+      .prepare(
+        'SELECT role, is_active, allowed_modules, custom_permissions, display_name FROM users WHERE id = ? AND tenant_id = ?'
+      )
+      .get(session.userId, session.tenantId) as any
     if (!userRow || userRow.is_active !== 1) {
       session = null
       return null
     }
-    const tenant = db.prepare('SELECT * FROM tenants WHERE id = ?').get(session.tenantId) as any
+    const tenant = db
+      .prepare('SELECT allowed_modules FROM tenants WHERE id = ?')
+      .get(session.tenantId) as any
     let tenantAllowedModules: string[] = [...ALL_MODULE_IDS]
     let allowedModules: string[] = [...ALL_MODULE_IDS]
     if (userRow.role === 'superadmin') {

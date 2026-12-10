@@ -5,6 +5,7 @@ import type {
 } from '../../shared/types/contracts/technical-sheets.contract'
 import { registerModularIpcHandler } from '../core/ipc/create-ipc-handler'
 import { resolveTechnicalSheetsService } from '../modules/technical-sheets/technical-sheets.service'
+import { readTechnicalSheetsWorkbook } from '../modules/technical-sheets/workbook-reader'
 
 /**
  * Controladores IPC declarativos del módulo de Fichas Técnicas y Explosión BOM (OCP / SRP / DIP).
@@ -37,7 +38,7 @@ export function registerTechnicalSheetsHandlers(): void {
   registerModularIpcHandler<SaveTechnicalSheetInput>(
     {
       channel: IPC_CHANNELS.technicalSheets.save,
-      permission: 'production.view',
+      permission: 'production.manage',
       mutation: {
         module: 'technicalSheets',
         action: 'SAVE',
@@ -51,7 +52,7 @@ export function registerTechnicalSheetsHandlers(): void {
   registerModularIpcHandler<{ tenantId: string; id: string }>(
     {
       channel: IPC_CHANNELS.technicalSheets.delete,
-      permission: 'production.view',
+      permission: 'production.manage',
       mutation: {
         module: 'technicalSheets',
         action: 'DELETE',
@@ -69,5 +70,13 @@ export function registerTechnicalSheetsHandlers(): void {
       permission: 'production.view'
     },
     (params) => resolveTechnicalSheetsService().explodeMaterials(params)
+  )
+
+  registerModularIpcHandler<{ tenantId: string; filePath: string }>(
+    {
+      channel: IPC_CHANNELS.technicalSheets.parseWorkbook,
+      permission: 'production.manage'
+    },
+    (params) => readTechnicalSheetsWorkbook(params?.filePath)
   )
 }

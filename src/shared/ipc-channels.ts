@@ -40,7 +40,8 @@ export const IPC_CHANNELS = {
     confirmSale: 'pos:codi:confirmSale',
     confirmLaundryOrder: 'pos:codi:confirmLaundryOrder',
     getConfig: 'pos:codi:getConfig',
-    saveConfig: 'pos:codi:saveConfig'
+    saveConfig: 'pos:codi:saveConfig',
+    testConnection: 'pos:codi:testConnection'
   },
   sync: {
     queueSize: 'pos:sync:queueSize',

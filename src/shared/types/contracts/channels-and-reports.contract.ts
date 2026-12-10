@@ -1,4 +1,9 @@
-import type { QdfImportResult } from '../labels.types'
+import type {
+  DynamicLabelQueryResultRow,
+  DynamicQueryConfig,
+  LabelTemplateRecord,
+  QdfImportResult
+} from '../labels.types'
 
 /**
  * Contratos segregados para Canales Omnicanal, Etiquetas, Import/Export, Reportes
@@ -14,8 +19,40 @@ export type ChannelPlatform =
   | 'amazon'
   | 'custom'
 
+export interface SalesChannelRow {
+  id: string
+  platform: ChannelPlatform
+  name: string
+  storeUrl: string | null
+  warehouseId: string | null
+  warehouseCode: string | null
+  warehouseName: string | null
+  isActive: number
+  apiKey: string | null
+  sellerId: string | null
+  lastSyncAt: string | null
+  lastSyncError: string | null
+  lastSyncStats: string | null
+  stats: Record<string, unknown> | null
+  hasToken: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MetaCatalogPreviewItem {
+  id: string
+  title: string
+  price: string
+  salePrice: string
+  availability: string
+  size: string
+  color: string
+  material: string
+  itemGroupId: string
+}
+
 export interface ChannelsApiContract {
-  list: (params: { tenantId: string }) => Promise<any[]>
+  list: (params: { tenantId: string }) => Promise<SalesChannelRow[]>
   save: (params: {
     tenantId: string
     id?: string
@@ -29,7 +66,7 @@ export interface ChannelsApiContract {
     sellerId?: string | null
     warehouseId?: string | null
     isActive?: boolean
-  }) => Promise<any>
+  }) => Promise<SalesChannelRow | null>
   remove: (params: { tenantId: string; id: string }) => Promise<{ ok: boolean }>
   testConnection: (params: {
     tenantId: string
@@ -40,11 +77,11 @@ export interface ChannelsApiContract {
     apiKey?: string
     apiSecret?: string
     sellerId?: string
-  }) => Promise<{ ok: boolean; message: string; [key: string]: any }>
+  }) => Promise<{ ok: boolean; message: string; [key: string]: unknown }>
   syncNow: (params: {
     tenantId: string
     channelId: string
-  }) => Promise<{ ok: boolean; message: string; [key: string]: any }>
+  }) => Promise<{ ok: boolean; syncedProducts?: number; message: string; [key: string]: unknown }>
   exportMetaCatalogCsv: (params: {
     tenantId: string
     warehouseId?: string | null
@@ -54,7 +91,7 @@ export interface ChannelsApiContract {
   }) => Promise<{
     csv: string
     rowCount: number
-    previewRows: any[]
+    previewRows: MetaCatalogPreviewItem[]
     filename: string
   }>
   saveMetaCatalogFile: (params: {
@@ -73,8 +110,8 @@ export interface ChannelsApiContract {
 }
 
 export interface LabelsApiContract {
-  templatesList: (params: { tenantId: string }) => Promise<any[]>
-  templateGet: (params: { tenantId: string; id: string }) => Promise<any | null>
+  templatesList: (params: { tenantId: string }) => Promise<LabelTemplateRecord[]>
+  templateGet: (params: { tenantId: string; id: string }) => Promise<LabelTemplateRecord | null>
   templateSave: (params: {
     tenantId: string
     id?: string | null
@@ -86,14 +123,33 @@ export interface LabelsApiContract {
     isDefault?: boolean | number
     elementsJson: string
     queryConfigJson: string
-  }) => Promise<any>
+  }) => Promise<LabelTemplateRecord>
   templateRemove: (params: { tenantId: string; id: string }) => Promise<{ ok: boolean }>
   importQdf: (params: { tenantId: string; filePath: string }) => Promise<QdfImportResult>
-  executeQuery: (params: { tenantId: string; config: any }) => Promise<any[]>
+  executeQuery: (params: {
+    tenantId: string
+    config: DynamicQueryConfig
+  }) => Promise<DynamicLabelQueryResultRow[]>
+}
+
+export interface CsvImportResult {
+  inserted: number
+  updated: number
+  skipped: number
+  variantsCreated: number
+  total: number
+  products: number
+  file: string
+  sep: string
+  header: string[]
 }
 
 export interface ImportApiContract {
-  runCsvFb: (params: { tenantId: string; warehouseId: string; csvPath: string }) => Promise<any>
+  runCsvFb: (params: {
+    tenantId: string
+    warehouseId: string
+    csvPath: string
+  }) => Promise<CsvImportResult>
 }
 
 export interface ExportDataApiContract {
@@ -104,6 +160,72 @@ export interface ExportDataApiContract {
   }) => Promise<{ ok: boolean; canceled?: boolean; path?: string }>
 }
 
+export interface ReportsOverviewResult {
+  range: { from: string | null; to: string | null; warehouseId: string | null }
+  sales: {
+    tickets: number
+    paid: number
+    voided: number
+    subtotal: number
+    tax: number
+    total: number
+    ticketAvg: number
+    byDay: { day: string; tickets: number; total: number }[]
+    byPayment: { method: string; tickets: number; total: number }[]
+    byWarehouse: { warehouseCode: string; warehouseName: string; tickets: number; total: number }[]
+  }
+  purchases: {
+    orders: number
+    receivedTotal: number
+    pendingTotal: number
+    bySupplier: { supplierName: string; orders: number; total: number }[]
+    byStatus: { status: string; orders: number; total: number }[]
+  }
+  inventory: {
+    skus: number
+    units: number
+    costValue: number
+    retailValue: number
+    margin: number
+    byWarehouse: {
+      warehouseCode: string
+      warehouseName: string
+      roleType: string
+      skus: number
+      units: number
+      costValue: number
+    }[]
+    lowStock: {
+      productId: string
+      productName: string
+      sku: string
+      variantId: string
+      warehouseCode: string
+      quantityAvailable: number
+      minStock: number
+    }[]
+    outOfStock: number
+  }
+  topProducts: {
+    productId: string
+    productName: string
+    sku: string
+    qty: number
+    revenue: number
+  }[]
+  topCustomers: {
+    customerName: string
+    tickets: number
+    total: number
+  }[]
+  counts: {
+    customers: number
+    customersActive: number
+    suppliers: number
+    suppliersActive: number
+  }
+}
+
 export interface ReportsApiContract {
   overview: (params: {
     tenantId: string
@@ -111,7 +233,7 @@ export interface ReportsApiContract {
     from?: string
     to?: string
     topLimit?: number
-  }) => Promise<any>
+  }) => Promise<ReportsOverviewResult>
 }
 
 export type TenantOverviewItem = {

@@ -2,11 +2,9 @@ import React, { useState, useMemo } from 'react'
 import {
   AlertTriangle,
   Boxes,
-  CheckCircle2,
   PackageMinus,
   Plus,
-  Trash2,
-  X
+  Trash2
 } from 'lucide-react'
 import { Modal, Button, Field, Input, Select, Textarea } from '../ui'
 import { money, round2 } from '../../lib/helpers'
@@ -72,7 +70,7 @@ export function MaterialDispatchModal({
   const [dispatchedBy, setDispatchedBy] = useState<string>(currentUserName || 'Mario - Sistemas')
   const [scheduleId, setScheduleId] = useState<string>('')
   const [workOrderFolio, setWorkOrderFolio] = useState<string>('')
-  const [notes, setNotes] = useState<string>('')
+  const [notes] = useState<string>('')
 
   const [items, setItems] = useState<DispatchLineItem[]>([
     {

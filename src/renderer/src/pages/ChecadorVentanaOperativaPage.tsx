@@ -21,6 +21,7 @@ import type {
   BiometricProfileRow
 } from '@shared/types/pos-api'
 import { useAuth } from '../app/AuthProvider'
+import { TrafficLights } from '../components/ui/TrafficLights'
 import { TENANT_ID, getActiveWarehouse, errMessage } from '../lib/helpers'
 
 const STAGE_LABELS: Record<BiometricAttendanceStage, string> = {
@@ -269,8 +270,9 @@ export function ChecadorVentanaOperativaPage() {
   return (
     <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto">
       {/* Barra Superior de Control de la Ventana Independiente */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+      <header data-window-drag="true" className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
         <div className="flex items-center gap-3">
+          <TrafficLights className="mr-1" />
           <div className="w-11 h-11 rounded-2xl bg-indigo-600/30 border border-indigo-400/40 flex items-center justify-center text-indigo-300 shadow-lg">
             <Fingerprint className="w-6 h-6" />
           </div>

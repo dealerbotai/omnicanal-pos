@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Cloud, Eye, EyeOff, Layers, Plus, RotateCcw, ShieldCheck, Users } from 'lucide-react'
+import { Cloud, Eye, EyeOff, Layers, Plus, RotateCcw, Users } from 'lucide-react'
 import { useAuth } from '../app/AuthProvider'
 import {
   ALL_MODULE_IDS,

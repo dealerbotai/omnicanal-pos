@@ -1,7 +1,6 @@
 import type { IPlatformRepository } from '../../core/persistence/ports/platform.repository.port'
 import { resolveDomainRepository } from '../../core/persistence/provider-registry'
 import { ensureDefaultSqliteProviderRegistered } from '../../db/providers/sqlite'
-import { SqlitePlatformRepository } from '../../db/providers/sqlite/sqlite-platform.repository'
 
 /**
  * Servicio de Aplicación de Plataforma, Seguridad, Licencias, Sync y Configuración (SRP + DIP).
@@ -28,10 +27,14 @@ export class PlatformApplicationService {
   public get system() {
     return this.repo.system
   }
+
+  public get tickets() {
+    return this.repo.tickets
+  }
 }
 
 export function resolvePlatformService(): PlatformApplicationService {
   ensureDefaultSqliteProviderRegistered()
-  const repo = resolveDomainRepository('platform', () => new SqlitePlatformRepository())
+  const repo = resolveDomainRepository('platform')
   return new PlatformApplicationService(repo)
 }

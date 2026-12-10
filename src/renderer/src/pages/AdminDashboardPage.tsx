@@ -1,28 +1,17 @@
 import { useEffect, useState } from 'react'
 import {
-  AlertTriangle,
-  ArrowRight,
   Boxes,
   Building2,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  DollarSign,
   Factory,
-  FileSpreadsheet,
   FlaskConical,
-  Layers,
   Lock,
   RefreshCw,
   Search,
-  ShieldCheck,
   ShoppingCart,
-  Users,
-  Wifi,
-  WifiOff
+  Users
 } from 'lucide-react'
 import { useAuth } from '../app/AuthProvider'
-import { TENANT_ID, errMessage, fmtDate, money } from '../lib/helpers'
+import { errMessage, fmtDate, money } from '../lib/helpers'
 import {
   Alert,
   Badge,
@@ -30,21 +19,13 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Field,
-  Input,
-  Modal,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR
+  Input
 } from '../components/ui'
-import type { AdminMultiTenantDashboardResult, TenantOverviewItem } from '@shared/types/pos-api'
+import type { AdminMultiTenantDashboardResult } from '@shared/types/pos-api'
 
 export function AdminDashboardPage() {
-  const { session, isSuperAdmin } = useAuth()
-  const isAuthorized = isSuperAdmin || session?.user?.role === 'admin'
+  const { session, can, isSuperAdmin } = useAuth()
+  const isAuthorized = isSuperAdmin || session?.role === 'admin' || can('admin_dashboard.view')
 
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState<AdminMultiTenantDashboardResult | null>(null)
@@ -84,15 +65,17 @@ export function AdminDashboardPage() {
     )
   }
 
-  const filteredTenants = (data?.tenants || []).filter((t) => {
+  const filteredTenants = (data?.companies || []).filter((t) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
     return (
-      t.name.toLowerCase().includes(q) ||
-      (t.legalName && t.legalName.toLowerCase().includes(q)) ||
+      t.companyName.toLowerCase().includes(q) ||
+      t.slug.toLowerCase().includes(q) ||
       t.tenantId.toLowerCase().includes(q)
     )
   })
+
+  const summary = data?.globalSummary
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -128,7 +111,7 @@ export function AdminDashboardPage() {
 
       {notice && (
         <Alert
-          tone={notice.type === 'ok' ? 'success' : 'critical'}
+          variant={notice.type === 'ok' ? 'success' : 'error'}
           onDismiss={() => setNotice(null)}
         >
           {notice.text}
@@ -140,15 +123,15 @@ export function AdminDashboardPage() {
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
             <div className="text-[10px] uppercase font-bold text-ink-muted">Empresas Activas</div>
-            <div className="text-xl font-bold text-indigo-600 mt-1">{data?.totals.activeTenants || 0}</div>
-            <div className="text-[10px] text-ink-soft mt-0.5">de {data?.totals.totalTenants || 0} registradas</div>
+            <div className="text-xl font-bold text-indigo-600 mt-1">{summary?.activeCompanies || 0}</div>
+            <div className="text-[10px] text-ink-soft mt-0.5">de {summary?.totalCompanies || 0} registradas</div>
           </CardBody>
         </Card>
 
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
             <div className="text-[10px] uppercase font-bold text-ink-muted">Ventas Hoy (Global)</div>
-            <div className="text-xl font-bold text-emerald-600 mt-1">{money(data?.totals.salesTodayTotal || 0)}</div>
+            <div className="text-xl font-bold text-emerald-600 mt-1">{money(summary?.globalSalesToday || 0)}</div>
             <div className="text-[10px] text-emerald-500 mt-0.5">Cobrado en mostrador</div>
           </CardBody>
         </Card>
@@ -156,7 +139,7 @@ export function AdminDashboardPage() {
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
             <div className="text-[10px] uppercase font-bold text-ink-muted">Ventas del Mes</div>
-            <div className="text-xl font-bold text-ink mt-1">{money(data?.totals.salesMonthTotal || 0)}</div>
+            <div className="text-xl font-bold text-ink mt-1">{money(summary?.globalSalesMonth || 0)}</div>
             <div className="text-[10px] text-ink-soft mt-0.5">Facturación mensual</div>
           </CardBody>
         </Card>
@@ -164,9 +147,11 @@ export function AdminDashboardPage() {
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
             <div className="text-[10px] uppercase font-bold text-ink-muted">Tenería / Curtido</div>
-            <div className="text-xl font-bold text-orange-600 mt-1">{data?.totals.tanneryWipBatches || 0} Lotes</div>
+            <div className="text-xl font-bold text-orange-600 mt-1">
+              {(summary?.globalLeatherStockDm2 || 0).toLocaleString()} dm²
+            </div>
             <div className="text-[10px] text-orange-500 mt-0.5">
-              {(data?.totals.tanneryFinishedDm2 || 0).toLocaleString()} dm² piel
+              {summary?.globalPendingChemicalApprovals || 0} aprob. pendientes
             </div>
           </CardBody>
         </Card>
@@ -174,16 +159,18 @@ export function AdminDashboardPage() {
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
             <div className="text-[10px] uppercase font-bold text-ink-muted">Plantilla RRHH</div>
-            <div className="text-xl font-bold text-purple-600 mt-1">{data?.totals.totalEmployees || 0}</div>
+            <div className="text-xl font-bold text-purple-600 mt-1">{summary?.globalActiveEmployees || 0}</div>
             <div className="text-[10px] text-purple-500 mt-0.5">Colaboradores activos</div>
           </CardBody>
         </Card>
 
         <Card className="bg-surface border-line">
           <CardBody className="p-3 text-center">
-            <div className="text-[10px] uppercase font-bold text-ink-muted">Cola de Sincronía</div>
-            <div className="text-xl font-bold text-sky-600 mt-1">{data?.totals.pendingSyncItems || 0}</div>
-            <div className="text-[10px] text-sky-500 mt-0.5">Registros pendientes</div>
+            <div className="text-[10px] uppercase font-bold text-ink-muted">Calzado & Alertas</div>
+            <div className="text-xl font-bold text-sky-600 mt-1">{summary?.globalFootwearInProduction || 0} OP</div>
+            <div className="text-[10px] text-sky-500 mt-0.5">
+              {summary?.globalSecurityAlerts || 0} alertas hoy
+            </div>
           </CardBody>
         </Card>
       </div>
@@ -195,7 +182,7 @@ export function AdminDashboardPage() {
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar empresa por nombre o razón social..."
+            placeholder="Buscar empresa por nombre o slug..."
             className="pl-9 text-xs"
           />
         </div>
@@ -208,40 +195,40 @@ export function AdminDashboardPage() {
       <div className="space-y-4">
         {filteredTenants.map((t) => (
           <Card key={t.tenantId} className="hover:border-indigo-300 dark:hover:border-indigo-800 transition-colors">
-            <CardHeader className="py-3 bg-surface-muted border-b border-line flex flex-col md:flex-row md:items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
-                  {t.name.slice(0, 2).toUpperCase()}
-                </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-ink">{t.name}</span>
+            <CardHeader
+              className="py-3 bg-surface-muted border-b border-line"
+              title={
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
+                    {t.companyName.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm text-ink">{t.companyName}</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-sunken text-ink-soft border border-line">
                       {t.tenantId}
                     </span>
-                    <Badge tone={t.status === 'active' ? 'success' : 'warning'}>
-                      {t.status.toUpperCase()}
+                    <Badge tone={t.licenseStatus === 'active' ? 'success' : 'warning'}>
+                      {t.licenseStatus.toUpperCase()}
                     </Badge>
                   </div>
-                  {t.legalName && (
-                    <span className="text-[11px] text-ink-muted block">{t.legalName}</span>
-                  )}
                 </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs">
-                <div className="text-right">
-                  <span className="text-ink-muted text-[10px] block">LICENCIA / PLAN</span>
-                  <span className="font-semibold text-ink uppercase">{t.planType || 'Estándar'}</span>
+              }
+              description={t.slug ? `Slug: ${t.slug} · Usuarios activos: ${t.activeUsersCount}` : undefined}
+              actions={
+                <div className="flex items-center gap-4 text-xs">
+                  <div className="text-right">
+                    <span className="text-ink-muted text-[10px] block">LICENCIA / PLAN</span>
+                    <span className="font-semibold text-ink uppercase">{t.plan || 'Estándar'}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-ink-muted text-[10px] block">VENCE</span>
+                    <span className="font-mono text-ink-soft">
+                      {t.licenseExpiresAt ? fmtDate(t.licenseExpiresAt).split(' ')[0] : 'Permanente'}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <span className="text-ink-muted text-[10px] block">VENCE</span>
-                  <span className="font-mono text-ink-soft">
-                    {t.expiresAt ? fmtDate(t.expiresAt).split(' ')[0] : 'Permanente'}
-                  </span>
-                </div>
-              </div>
-            </CardHeader>
+              }
+            />
 
             <CardBody className="p-4">
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -252,10 +239,10 @@ export function AdminDashboardPage() {
                     <span>VENTAS & CAJA</span>
                   </div>
                   <div className="text-sm font-bold font-mono text-emerald-600">
-                    {money(t.salesToday)} <span className="text-[10px] font-normal text-ink-muted">hoy</span>
+                    {money(t.todaySalesAmount)} <span className="text-[10px] font-normal text-ink-muted">hoy ({t.todaySalesCount})</span>
                   </div>
                   <div className="text-xs text-ink-soft font-mono">
-                    {money(t.salesMonth)} <span className="text-[10px] text-ink-muted">mes</span>
+                    {money(t.monthSalesAmount)} <span className="text-[10px] text-ink-muted">mes</span>
                   </div>
                 </div>
 
@@ -263,13 +250,13 @@ export function AdminDashboardPage() {
                 <div className="p-3 rounded-lg bg-surface-sunken border border-line space-y-1">
                   <div className="flex items-center gap-1.5 text-ink-muted text-[11px] font-bold">
                     <Boxes size={13} className="text-sky-600" />
-                    <span>CATÁLOGO & STOCK</span>
+                    <span>INVENTARIO</span>
                   </div>
                   <div className="text-sm font-bold text-ink">
-                    {t.productsCount} <span className="text-[10px] font-normal text-ink-muted">modelos</span>
+                    {t.totalStockUnits.toLocaleString()} <span className="text-[10px] font-normal text-ink-muted">unidades</span>
                   </div>
-                  <div className="text-xs text-amber-600 font-semibold">
-                    {t.lowStockCount > 0 ? `⚠️ ${t.lowStockCount} con stock bajo` : 'Stock saludable'}
+                  <div className="text-xs text-ink-soft">
+                    {t.activeUsersCount} usuarios activos
                   </div>
                 </div>
 
@@ -280,10 +267,10 @@ export function AdminDashboardPage() {
                     <span>PLANTA CALZADO</span>
                   </div>
                   <div className="text-sm font-bold text-ink">
-                    {t.activeProductionOrders} <span className="text-[10px] font-normal text-ink-muted">órdenes OP</span>
+                    {t.activeProductionOrdersCount} <span className="text-[10px] font-normal text-ink-muted">órdenes OP</span>
                   </div>
                   <div className="text-xs text-ink-soft">
-                    {t.scheduledPairs.toLocaleString()} pares programados
+                    Últ. actividad: {t.lastActivityAt ? fmtDate(t.lastActivityAt).split(' ')[0] : 'N/A'}
                   </div>
                 </div>
 
@@ -294,10 +281,10 @@ export function AdminDashboardPage() {
                     <span>TENERÍA & CURTIDO</span>
                   </div>
                   <div className="text-sm font-bold text-ink">
-                    {t.tanneryWipBatches} <span className="text-[10px] font-normal text-ink-muted">lotes proceso</span>
+                    {t.tanneryBatchesInProgressCount} <span className="text-[10px] font-normal text-ink-muted">lotes proceso</span>
                   </div>
                   <div className="text-xs text-emerald-600 font-bold font-mono">
-                    {t.tanneryFinishedDm2.toLocaleString()} dm² piel
+                    {t.tanneryAvailableLeatherDm2.toLocaleString()} dm² piel
                   </div>
                 </div>
 
@@ -308,15 +295,14 @@ export function AdminDashboardPage() {
                     <span>RRHH & CHECADOR</span>
                   </div>
                   <div className="text-sm font-bold text-ink">
-                    {t.employeesCount} <span className="text-[10px] font-normal text-ink-muted">empleados</span>
+                    {t.activeEmployeesCount} <span className="text-[10px] font-normal text-ink-muted">empleados</span>
                   </div>
                   <div className="text-xs text-ink-soft">
-                    {t.syncPending > 0 ? (
-                      <span className="text-amber-600 font-semibold">
-                        {t.syncPending} sync pendiente
-                      </span>
+                    {t.todayAttendanceCount} checadas hoy ·{' '}
+                    {t.securityAlertsCount > 0 ? (
+                      <span className="text-amber-600 font-semibold">{t.securityAlertsCount} alertas</span>
                     ) : (
-                      <span className="text-emerald-600 font-semibold">En sincronía nube</span>
+                      <span className="text-emerald-600 font-semibold">Sin alertas</span>
                     )}
                   </div>
                 </div>

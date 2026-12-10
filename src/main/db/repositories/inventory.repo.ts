@@ -1,4 +1,8 @@
 import crypto from 'crypto'
+import type {
+  InventorySkuRow,
+  InventoryStockRow
+} from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
 export function setInventory(p: {
@@ -33,7 +37,13 @@ export function setInventory(p: {
   return p.id
 }
 
-export function listByWarehouse(params: any) {
+export function listByWarehouse(params: {
+  tenantId: string
+  warehouseId: string
+  q?: string
+  limit?: number
+  offset?: number
+}): InventoryStockRow[] {
   const db = getDb()
   const { tenantId, warehouseId, q = '', limit = 50, offset = 0 } = params
   const like = `%${q}%`
@@ -63,14 +73,14 @@ export function listByWarehouse(params: any) {
        ORDER BY p.name ASC, CAST(IFNULL(v.size,'0') AS REAL) ASC, IFNULL(v.color,'')
        LIMIT ? OFFSET ?`
     )
-    .all(tenantId, warehouseId, like, like, like, like, like, like, limit, offset)
+    .all(tenantId, warehouseId, like, like, like, like, like, like, limit, offset) as InventoryStockRow[]
 }
 
 export function getInventoryBySku(params: {
   tenantId: string
   warehouseId: string
   sku: string
-}) {
+}): InventorySkuRow | null {
   const db = getDb()
   const row = db
     .prepare(
@@ -78,7 +88,7 @@ export function getInventoryBySku(params: {
        FROM inventory i JOIN products p ON p.id=i.product_id
        WHERE i.tenant_id=? AND i.warehouse_id=? AND p.sku=?`
     )
-    .get(params.tenantId, params.warehouseId, params.sku)
+    .get(params.tenantId, params.warehouseId, params.sku) as InventorySkuRow | undefined
   return row || null
 }
 
@@ -119,7 +129,7 @@ export function adjustInventoryStock(params: {
   const qty = (row.quantity_on_hand || 0) + params.delta
   const newQty = qty >= 0 ? qty : 0
   db.prepare(
-    `UPDATE inventory SET quantity_on_hand=?, quantity_available=?, updated_at=datetime('now','utc'), version=version+1 WHERE id=?`
-  ).run(newQty, newQty, row.id)
+    `UPDATE inventory SET quantity_on_hand=?, quantity_available=?, updated_at=datetime('now','utc'), version=version+1 WHERE id=? AND tenant_id=?`
+  ).run(newQty, newQty, row.id, params.tenantId)
   return { ok: true, newQty }
 }

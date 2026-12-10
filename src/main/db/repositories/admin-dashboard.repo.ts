@@ -59,6 +59,10 @@ export function getAdminMultiTenantDashboard(): AdminMultiTenantDashboardResult 
   let globalPendingChemicalApprovals = 0
   let globalSecurityAlerts = 0
 
+  const nowUtc = new Date()
+  const todayStart = `${nowUtc.toISOString().slice(0, 10)} 00:00:00`
+  const monthStart = `${nowUtc.toISOString().slice(0, 7)}-01 00:00:00`
+
   for (const t of tenants) {
     const tId = t.id
 
@@ -72,15 +76,15 @@ export function getAdminMultiTenantDashboard(): AdminMultiTenantDashboardResult 
       db.prepare("SELECT COUNT(*) as c FROM hr_employees WHERE tenant_id = ? AND status = 'active'").get(tId) as any
     )?.c || 0
 
-    // 3. Ventas de hoy
+    // 3. Ventas de hoy (sargable sobre idx_sales_tenant_status_sold_at)
     const salesTodayRow = db
       .prepare(
         `SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total
          FROM sales
          WHERE tenant_id = ? AND status = 'paid'
-           AND date(created_at) = date('now')`
+           AND sold_at >= ?`
       )
-      .get(tId) as any
+      .get(tId, todayStart) as any
     const todaySalesAmount = Number(salesTodayRow?.total || 0)
     const todaySalesCount = Number(salesTodayRow?.count || 0)
 
@@ -90,14 +94,14 @@ export function getAdminMultiTenantDashboard(): AdminMultiTenantDashboardResult 
         `SELECT COALESCE(SUM(total_amount), 0) as total
          FROM sales
          WHERE tenant_id = ? AND status = 'paid'
-           AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')`
+           AND sold_at >= ?`
       )
-      .get(tId) as any
+      .get(tId, monthStart) as any
     const monthSalesAmount = Number(salesMonthRow?.total || 0)
 
     // 5. Inventario total en piezas/pares
     const stockRow = db
-      .prepare('SELECT COALESCE(SUM(quantity), 0) as total FROM inventory WHERE tenant_id = ?')
+      .prepare('SELECT COALESCE(SUM(quantity_on_hand), 0) as total FROM inventory WHERE tenant_id = ?')
       .get(tId) as any
     const totalStockUnits = Number(stockRow?.total || 0)
 
@@ -147,9 +151,9 @@ export function getAdminMultiTenantDashboard(): AdminMultiTenantDashboardResult 
         .prepare(
           `SELECT COUNT(*) as c FROM biometric_logs
            WHERE tenant_id = ? AND action_type = 'ATTENDANCE_CHECKIN'
-             AND date(event_timestamp) = date('now')`
+             AND event_timestamp >= ?`
         )
-        .get(tId) as any
+        .get(tId, todayStart) as any
     )?.c || 0
 
     // 11. Alertas de seguridad en auditoría
@@ -158,9 +162,9 @@ export function getAdminMultiTenantDashboard(): AdminMultiTenantDashboardResult 
         .prepare(
           `SELECT COUNT(*) as c FROM system_audit_logs
            WHERE tenant_id = ? AND severity IN ('WARN', 'SECURITY', 'ERROR')
-             AND date(created_at) = date('now')`
+             AND created_at >= ?`
         )
-        .get(tId) as any
+        .get(tId, todayStart) as any
     )?.c || 0
 
     // 12. Última actividad registrada

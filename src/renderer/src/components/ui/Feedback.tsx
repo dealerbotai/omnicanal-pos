@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Info, Loader2, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/cn'
 
 /* ------------------------------- Alert ---------------------------------- */
@@ -15,13 +15,17 @@ const ALERT: Record<AlertVariant, { box: string; icon: LucideIcon }> = {
 
 export function Alert({
   variant = 'info',
+  title,
   children,
   onRetry,
+  onDismiss,
   className
 }: {
   variant?: AlertVariant
+  title?: ReactNode
   children: ReactNode
   onRetry?: () => void
+  onDismiss?: () => void
   className?: string
 }) {
   const conf = ALERT[variant]
@@ -32,10 +36,23 @@ export function Alert({
       className={cn('flex items-center gap-2.5 border rounded-card px-4 py-2.5 text-xs font-medium shadow-card transition-all duration-200', conf.box, className)}
     >
       <Icon size={16} className="shrink-0" />
-      <span className="flex-1 min-w-0">{children}</span>
+      <div className="flex-1 min-w-0">
+        {title ? <div className="font-bold mb-0.5">{title}</div> : null}
+        <div>{children}</div>
+      </div>
       {onRetry ? (
         <button type="button" onClick={onRetry} className="underline font-semibold cursor-pointer shrink-0 hover:opacity-80">
           Reintentar
+        </button>
+      ) : null}
+      {onDismiss ? (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Cerrar aviso"
+          className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+        >
+          <X size={14} />
         </button>
       ) : null}
     </div>

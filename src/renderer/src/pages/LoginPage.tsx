@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, User } from 'lucide-react'
-import backgroundImage from '../../../../background.png'
+import mainLogo from '../assets/logolimpio.webp'
 import { useAuth } from '../app/AuthProvider'
 import { defaultLanding } from '../app/workspaces'
 import { errMessage } from '../lib/helpers'
 import { Alert, Button } from '../components/ui'
+import { TrafficLights } from '../components/ui/TrafficLights'
 import type { TenantLicenseInfo } from '@shared/types/pos-api'
 
 export function LoginPage() {
@@ -61,17 +62,15 @@ export function LoginPage() {
         <div className="absolute bottom-0 right-1/3 h-72 w-72 rounded-full bg-orange-400/15 blur-3xl" />
       </div>
 
-      <div className="fixed left-4 top-4 z-20 flex items-center gap-2" aria-hidden="true">
-        <span className="h-3 w-3 rounded-full bg-[#FF5F56] shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]" />
-        <span className="h-3 w-3 rounded-full bg-[#FFBD2E] shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]" />
-        <span className="h-3 w-3 rounded-full bg-[#27C93F] shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]" />
+      <div data-window-drag="true" className="fixed left-0 top-0 z-20 flex h-10 w-full items-center px-4">
+        <TrafficLights />
       </div>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-16">
         <div className="mx-auto my-auto w-full max-w-[420px] rounded-[28px] border border-white/20 bg-gradient-to-b from-white/15 to-white/5 p-8 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-2xl backdrop-saturate-150 sm:p-10">
           <img
-            src={backgroundImage}
-            alt="Omnicanal POS — Operado por BARRANCA BOOTS"
+            src={mainLogo}
+            alt="Omnicanal POS — Desarrollado por DevBajío"
             className="mx-auto block h-auto w-full max-w-[340px] object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.28)]"
           />
 

@@ -170,16 +170,18 @@ async function main() {
   let warehouses = await invoke('pos:warehouses:list', { tenantId: T })
   check('seed almacén main', warehouses.some((w) => w.id === 'main'), warehouses.map((w) => w.code))
 
+  const cedisCode = `smoke-cedis-${Date.now().toString().slice(-7)}`
+  const pos2Code = `smoke-pos-${Date.now().toString().slice(-7)}`
   const cedis = await invoke('pos:warehouses:save', {
     tenantId: T,
-    code: 'cedis-01',
+    code: cedisCode,
     name: 'Bodega central',
     roleType: 'warehouse'
   })
-  check('crear CEDIS', cedis && cedis.code === 'cedis-01', cedis)
+  check('crear CEDIS', cedis && cedis.code === cedisCode, cedis)
   const pos2 = await invoke('pos:warehouses:save', {
     tenantId: T,
-    code: 'pos-02',
+    code: pos2Code,
     name: 'Tienda Centro',
     roleType: 'pos'
   })
@@ -187,7 +189,7 @@ async function main() {
 
   let dupError = ''
   try {
-    await invoke('pos:warehouses:save', { tenantId: T, code: 'cedis-01', name: 'Otro', roleType: 'pos' })
+    await invoke('pos:warehouses:save', { tenantId: T, code: cedisCode, name: 'Otro', roleType: 'pos' })
   } catch (e) {
     dupError = String(e.message || e)
   }
@@ -195,7 +197,7 @@ async function main() {
 
   // Importación del catálogo
   const imp = await invoke('pos:import:runCsvFb', { tenantId: T, warehouseId: 'main', csvPath: 'catalogo.csv' })
-  check('import CSV', imp.inserted > 0, { inserted: imp.inserted, updated: imp.updated, total: imp.total })
+  check('import CSV', (imp.inserted || 0) + (imp.updated || 0) > 0, { inserted: imp.inserted, updated: imp.updated, total: imp.total })
 
   const products = await invoke('pos:products:list', { tenantId: T, warehouseId: 'main', limit: 5 })
   check('productos listados', products.length > 0, { count: products.length })
@@ -246,13 +248,17 @@ async function main() {
       : {}
   )
 
-  // Transferencias
+  // Transferencias (si el producto maneja variantes, se transfiere una variante con stock)
   const p = products[0]
+  const pVariantId = p.hasVariants
+    ? (invLabel.find((r) => r.variantId && (r.quantityAvailable || 0) >= 2) || {}).variantId
+    : invLabel[0]?.variantId || undefined
+  const pickRow = (rows) => rows.find((r) => (r.variantId || '') === (pVariantId || '')) || rows[0]
   const t1 = await invoke('pos:transfers:create', {
     tenantId: T,
     fromWarehouseId: 'main',
     toWarehouseId: cedis.id,
-    items: [{ productId: p.id, qty: 2 }],
+    items: [{ productId: p.id, variantId: pVariantId, qty: 2 }],
     notes: 'reposicion'
   })
   check('transferencia creada (transit)', t1 && t1.status === 'transit', {
@@ -261,25 +267,25 @@ async function main() {
   })
 
   const invCedis = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: cedis.id, q: p.sku })
-  const beforeReceive = invCedis.length > 0 ? invCedis[0].quantityAvailable : 0
+  const beforeReceive = invCedis.length > 0 ? pickRow(invCedis).quantityAvailable : 0
   const t1r = await invoke('pos:transfers:receive', { tenantId: T, id: t1.id })
   check('transferencia recibida', t1r.status === 'received', { status: t1r.status })
   const invCedis2 = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: cedis.id, q: p.sku })
-  const afterReceive = invCedis2.length > 0 ? invCedis2[0].quantityAvailable : 0
+  const afterReceive = invCedis2.length > 0 ? pickRow(invCedis2).quantityAvailable : 0
   check('stock llega al destino', afterReceive === beforeReceive + 2, { beforeReceive, afterReceive })
 
   const t2 = await invoke('pos:transfers:create', {
     tenantId: T,
     fromWarehouseId: 'main',
     toWarehouseId: pos2.id,
-    items: [{ productId: p.id, qty: 1 }]
+    items: [{ productId: p.id, variantId: pVariantId, qty: 1 }]
   })
   const invMainAfterCreate = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: 'main', q: p.sku })
   const t2c = await invoke('pos:transfers:cancel', { tenantId: T, id: t2.id })
   const invMainAfterCancel = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: 'main', q: p.sku })
-  check('cancelar devuelve stock', t2c.status === 'cancelled' && invMainAfterCancel[0].quantityAvailable === invMainAfterCreate[0].quantityAvailable + 1, {
-    create: invMainAfterCreate[0]?.quantityAvailable,
-    cancel: invMainAfterCancel[0]?.quantityAvailable
+  check('cancelar devuelve stock', t2c.status === 'cancelled' && pickRow(invMainAfterCancel).quantityAvailable === pickRow(invMainAfterCreate).quantityAvailable + 1, {
+    create: pickRow(invMainAfterCreate)?.quantityAvailable,
+    cancel: pickRow(invMainAfterCancel)?.quantityAvailable
   })
 
   // Clientes y proveedores
@@ -305,14 +311,14 @@ async function main() {
 
   // Pedido de compra → recibir ingresa inventario
   const invBeforePo = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: 'main', q: p.sku })
-  const beforePo = invBeforePo.length > 0 ? invBeforePo[0].quantityAvailable : 0
+  const beforePo = invBeforePo.length > 0 ? pickRow(invBeforePo).quantityAvailable : 0
 
   const po = await invoke('pos:purchases:save', {
     tenantId: T,
     supplierId: sup.id,
     warehouseId: 'main',
     status: 'ordered',
-    items: [{ productId: p.id, quantity: 3, unitCost: 120, discountAmount: 0, taxRate: 0 }]
+    items: [{ productId: p.id, variantId: pVariantId, quantity: 3, unitCost: 120, discountAmount: 0, taxRate: 0 }]
   })
   check('pedido creado', po && /^OC/.test(po.orderNumber) && po.status === 'ordered' && po.totalAmount === 360, {
     number: po.orderNumber,
@@ -325,7 +331,7 @@ async function main() {
 
   const poRecv = await invoke('pos:purchases:receive', { tenantId: T, id: po.id })
   const invAfterPo = await invoke('pos:inventory:listByWarehouse', { tenantId: T, warehouseId: 'main', q: p.sku })
-  const afterPo = invAfterPo.length > 0 ? invAfterPo[0].quantityAvailable : 0
+  const afterPo = invAfterPo.length > 0 ? pickRow(invAfterPo).quantityAvailable : 0
   check('pedido recibido ingresa stock', poRecv.status === 'received' && afterPo === beforePo + 3, {
     before: beforePo,
     after: afterPo
@@ -334,7 +340,7 @@ async function main() {
   const po2 = await invoke('pos:purchases:save', {
     tenantId: T,
     warehouseId: 'main',
-    items: [{ productId: p.id, quantity: 1, unitCost: 100, taxRate: 0 }]
+    items: [{ productId: p.id, variantId: pVariantId, quantity: 1, unitCost: 100, taxRate: 0 }]
   })
   const po2c = await invoke('pos:purchases:cancel', { tenantId: T, id: po2.id })
   check('pedido cancelado', po2c.status === 'cancelled', { status: po2c.status })
@@ -343,7 +349,7 @@ async function main() {
   const ch = await invoke('pos:channels:save', {
     tenantId: T,
     platform: 'shopify',
-    name: 'Tienda principal',
+    name: `Tienda smoke ${Date.now().toString().slice(-7)}`,
     storeUrl: 'https://demo.myshopify.com',
     accessToken: 'shpat_secreto',
     warehouseId: 'main'
@@ -358,7 +364,7 @@ async function main() {
     warehouseId: 'main',
     paymentMethod: 'cash',
     cashReceived: 1000,
-    items: [{ productId: p.id, qty: 1 }]
+    items: [{ productId: p.id, variantId: pVariantId, qty: 1 }]
   })
   check('venta creada', sale.status === 'paid' && sale.saleNumber.startsWith('V'), sale)
 
@@ -383,7 +389,7 @@ async function main() {
     warehouseId: 'main',
     paymentMethod: 'cash',
     cashReceived: 100,
-    items: [{ productId: p.id, qty: 1 }]
+    items: [{ productId: p.id, variantId: pVariantId, qty: 1 }]
   })
   const detail = await invoke('pos:sessions:detail', { tenantId: T, id: session.id })
   check('ventas del turno solo las de la sesión', detail.sales.length === 1 && detail.sales[0].saleNumber === sale2.saleNumber, {

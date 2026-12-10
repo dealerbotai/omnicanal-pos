@@ -1,7 +1,12 @@
 import { v4 as uuidv4 } from 'uuid'
+import type { ProductVariantRow } from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
-export function listVariants(params: { tenantId: string; productId: string; warehouseId?: string }) {
+export function listVariants(params: {
+  tenantId: string
+  productId: string
+  warehouseId?: string
+}): ProductVariantRow[] {
   const db = getDb()
   const stockCols = params.warehouseId
     ? `(SELECT IFNULL(SUM(i.quantity_available),0) FROM inventory i WHERE i.tenant_id=v.tenant_id AND i.product_id=v.product_id AND i.variant_id=v.id AND i.warehouse_id=?) as quantityAvailable,
@@ -19,7 +24,7 @@ export function listVariants(params: { tenantId: string; productId: string; ware
        WHERE v.tenant_id = ? AND v.product_id = ? AND v.is_active = 1
        ORDER BY CAST(v.size AS REAL) ASC, v.color ASC`
     )
-    .all(...args)
+    .all(...args) as ProductVariantRow[]
 }
 
 export function variantSku(productSku: string, size: string | null, color: string | null) {
@@ -49,15 +54,15 @@ export function saveVariant(params: {
 
   const existing = db
     .prepare(
-      "SELECT id FROM product_variants WHERE product_id=? AND IFNULL(size,'')=? AND IFNULL(color,'')=?"
+      "SELECT id FROM product_variants WHERE tenant_id=? AND product_id=? AND IFNULL(size,'')=? AND IFNULL(color,'')=?"
     )
-    .get(params.productId, size || '', color || '') as { id: string } | undefined
+    .get(params.tenantId, params.productId, size || '', color || '') as { id: string } | undefined
 
   if (existing) {
     if (!product.has_variants) {
       db.prepare(
-        "UPDATE products SET has_variants=1, updated_at=datetime('now','utc'), version=version+1 WHERE id=?"
-      ).run(params.productId)
+        "UPDATE products SET has_variants=1, updated_at=datetime('now','utc'), version=version+1 WHERE tenant_id=? AND id=?"
+      ).run(params.tenantId, params.productId)
     }
     return existing.id
   }
@@ -72,8 +77,8 @@ export function saveVariant(params: {
     ).run(id, params.tenantId, params.productId, size, color, sku, price)
     if (!product.has_variants) {
       db.prepare(
-        "UPDATE products SET has_variants=1, updated_at=datetime('now','utc'), version=version+1 WHERE id=?"
-      ).run(params.productId)
+        "UPDATE products SET has_variants=1, updated_at=datetime('now','utc'), version=version+1 WHERE tenant_id=? AND id=?"
+      ).run(params.tenantId, params.productId)
     }
     const activeWarehouses = db
       .prepare('SELECT id FROM warehouses WHERE tenant_id=? AND is_active=1')
@@ -97,15 +102,15 @@ export function removeVariant(params: { tenantId: string; id: string }) {
     .get(params.tenantId, params.id) as any
   if (!row) throw new Error('Variante no encontrada')
   db.prepare(
-    "UPDATE product_variants SET is_active=0, updated_at=datetime('now','utc'), version=version+1 WHERE id=?"
-  ).run(params.id)
+    "UPDATE product_variants SET is_active=0, updated_at=datetime('now','utc'), version=version+1 WHERE tenant_id=? AND id=?"
+  ).run(params.tenantId, params.id)
   const remaining = db
-    .prepare('SELECT COUNT(*) as c FROM product_variants WHERE product_id=? AND is_active=1')
-    .get(row.productId) as any
+    .prepare('SELECT COUNT(*) as c FROM product_variants WHERE tenant_id=? AND product_id=? AND is_active=1')
+    .get(params.tenantId, row.productId) as any
   if ((remaining?.c || 0) === 0) {
     db.prepare(
-      "UPDATE products SET has_variants=0, updated_at=datetime('now','utc'), version=version+1 WHERE id=?"
-    ).run(row.productId)
+      "UPDATE products SET has_variants=0, updated_at=datetime('now','utc'), version=version+1 WHERE tenant_id=? AND id=?"
+    ).run(params.tenantId, row.productId)
   }
   return { ok: true, id: params.id }
 }

@@ -110,6 +110,11 @@ export function CodiPaymentModal({
   const status = charge?.status ?? 'CREATED'
   const isDemo = charge?.mode === 'demo'
   const extraPayments = charge?.extraPayments ?? []
+  const qrSrc = useMemo(() => {
+    const raw = charge?.qrImageBase64
+    if (!raw) return null
+    return raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`
+  }, [charge?.qrImageBase64])
 
   return (
     <Modal
@@ -223,9 +228,9 @@ export function CodiPaymentModal({
 
             {status === 'CREATED' ? (
               <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-4 py-5">
-                {charge.qrImageBase64 ? (
+                {qrSrc ? (
                   <img
-                    src={`data:image/png;base64,${charge.qrImageBase64}`}
+                    src={qrSrc}
                     alt="Código QR CoDi para pagar"
                     className="h-56 w-56 rounded-md border border-line bg-white p-2"
                   />
@@ -238,7 +243,9 @@ export function CodiPaymentModal({
                       {charge.qrString}
                     </p>
                     <p className="mt-2 text-[11px] text-ink-muted">
-                      Escanea este código con la app de tu banco para pagar {money(charge.amount)}.
+                      {isDemo
+                        ? 'Modo demo: este código es simulado y no mueve dinero. Usa «Simular pago recibido».'
+                        : 'pey no devolvió la imagen del QR; vuelve a generar el cobro para obtenerla.'}
                     </p>
                   </div>
                 )}

@@ -1,24 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
-  ChevronRight,
-  Database,
-  ExternalLink,
   Factory,
-  FileSpreadsheet,
   FlaskConical,
   Layers,
   Lock,
   Plus,
   RefreshCw,
   Scale,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
-  Tag,
-  Trash2,
   Unlock
 } from 'lucide-react'
 import { useAuth } from '../app/AuthProvider'
@@ -277,7 +268,7 @@ export function TanneryPage() {
         targetCalibreMm: newBatch.targetCalibreMm,
         targetFinish: newBatch.targetFinish,
         notes: newBatch.notes,
-        createdBy: session?.user?.name || 'Operador'
+        createdBy: session?.displayName || session?.username || 'Operador'
       })
       setNotice({ type: 'ok', text: `Lote ${res?.batchFolio || 'creado'} registrado exitosamente.` })
       setShowCreateBatchModal(false)
@@ -344,7 +335,7 @@ export function TanneryPage() {
     setSelectedConsumptionId(consumptionId)
     setApprovalForm({
       justification: 'Ajuste de humedad y peso inicial verificado en tambor.',
-      signature: session?.user?.name || 'Administrador'
+      signature: session?.displayName || session?.username || 'Administrador'
     })
     setShowApproveVarianceModal(true)
   }
@@ -359,7 +350,8 @@ export function TanneryPage() {
         tenantId,
         batchId: activeBatch.id,
         consumptionId: selectedConsumptionId,
-        approvedBy: approvalForm.signature || session?.user?.name || 'Admin',
+        approvedBy:
+          approvalForm.signature || session?.displayName || session?.username || 'Admin',
         justification: approvalForm.justification,
         signature: approvalForm.signature
       })
@@ -538,7 +530,7 @@ export function TanneryPage() {
 
       {notice && (
         <Alert
-          tone={notice.type === 'ok' ? 'success' : 'critical'}
+          variant={notice.type === 'ok' ? 'success' : 'error'}
           onDismiss={() => setNotice(null)}
           title={notice.type === 'ok' ? 'Operación exitosa' : 'Atención requerida'}
         >
@@ -733,13 +725,16 @@ export function TanneryPage() {
           <div className="space-y-4">
             {activeBatch ? (
               <Card className="border-orange-200 dark:border-orange-900 shadow-sm">
-                <CardHeader className="py-3 bg-surface-muted border-b border-line flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-sm text-ink">{activeBatch.batchFolio}</span>
-                    {statusBadge(activeBatch.status)}
-                  </div>
-                  <span className="text-xs text-ink-muted">Tambor: {activeBatch.drumCode}</span>
-                </CardHeader>
+                <CardHeader
+                  className="py-3 bg-surface-muted border-b border-line"
+                  title={
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-sm text-ink">{activeBatch.batchFolio}</span>
+                      {statusBadge(activeBatch.status)}
+                    </div>
+                  }
+                  actions={<span className="text-xs text-ink-muted">Tambor: {activeBatch.drumCode}</span>}
+                />
                 <CardBody className="p-4 space-y-4 text-xs">
                   <div className="grid grid-cols-2 gap-2 bg-surface-sunken p-3 rounded-lg border border-line">
                     <div>
@@ -933,7 +928,6 @@ export function TanneryPage() {
                   const c = row.row
                   const isBlocked = c.approvalStatus === 'pending_supabase_approval' || (c.variancePct > (c.maxAllowedVariancePct || 5) && c.approvalStatus !== 'approved_remote')
                   const isApproved = c.approvalStatus === 'approved_remote'
-                  const isNormal = !isBlocked && !isApproved
 
                   return (
                     <TR key={c.id}>
@@ -1217,10 +1211,11 @@ export function TanneryPage() {
 
           {/* Recetas Maestras */}
           <Card>
-            <CardHeader className="flex justify-between items-center py-3">
-              <span className="font-semibold text-sm">Recetas Maestras (% sobre peso piel)</span>
-              <span className="text-xs text-ink-muted">{recipes.length} fórmulas maestras</span>
-            </CardHeader>
+            <CardHeader
+              className="py-3"
+              title="Recetas Maestras (% sobre peso piel)"
+              actions={<span className="text-xs text-ink-muted">{recipes.length} fórmulas maestras</span>}
+            />
             <div className="p-4 space-y-4">
               {recipes.map((r) => (
                 <div key={r.id} className="border border-line rounded-lg p-3 space-y-2 bg-surface-muted">
@@ -1231,7 +1226,7 @@ export function TanneryPage() {
                         Código: {r.code} · Base: {String(r.rawType || '').replace(/_/g, ' ') || 'Wet Blue'}
                       </span>
                     </div>
-                    <Badge tone="primary">Fórmula Maestra</Badge>
+                    <Badge tone="brand">Fórmula Maestra</Badge>
                   </div>
                   <Table>
                     <THead>

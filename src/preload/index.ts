@@ -54,7 +54,8 @@ const posApi: PosApi = {
     confirmSale: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.confirmSale, params),
     confirmLaundryOrder: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.confirmLaundryOrder, params),
     getConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.getConfig, params),
-    saveConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.saveConfig, params)
+    saveConfig: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.saveConfig, params),
+    testConnection: (params) => ipcRenderer.invoke(IPC_CHANNELS.codi.testConnection, params)
   },
   sync: {
     queueSize: (params) => ipcRenderer.invoke(IPC_CHANNELS.sync.queueSize, params),

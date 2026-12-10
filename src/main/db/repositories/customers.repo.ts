@@ -1,4 +1,8 @@
 import { v4 as uuidv4 } from 'uuid'
+import type {
+  CustomerDetail,
+  CustomerRow
+} from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
 export type CustomerTier = 'general' | 'wholesale'
@@ -93,7 +97,7 @@ export function listCustomers(params: {
   includeInactive?: boolean
   limit?: number
   offset?: number
-}) {
+}): CustomerRow[] {
   const db = getDb()
   const limit = Math.min(Math.max(params.limit ?? 150, 1), 300)
   const offset = Math.max(params.offset ?? 0, 0)
@@ -123,7 +127,7 @@ export function listCustomers(params: {
   return rows.map(enrichCustomerRow)
 }
 
-export function getCustomerById(params: { tenantId: string; id: string }) {
+export function getCustomerById(params: { tenantId: string; id: string }): CustomerDetail | null {
   const db = getDb()
   const row = db.prepare(`${BASE_SELECT} WHERE c.tenant_id=? AND c.id=?`).get(params.tenantId, params.id) as any
   if (!row) return null
@@ -240,7 +244,7 @@ export function saveCustomer(input: CustomerInput) {
   })
 
   const id = run()
-  return getCustomerById({ tenantId: input.tenantId, id })
+  return getCustomerById({ tenantId: input.tenantId, id })!
 }
 
 export function removeCustomer(params: { tenantId: string; id: string }) {

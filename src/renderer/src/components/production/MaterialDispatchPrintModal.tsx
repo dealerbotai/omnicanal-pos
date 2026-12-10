@@ -1,5 +1,5 @@
 import React from 'react'
-import { Printer, X, FileText, CheckCircle2 } from 'lucide-react'
+import { Printer, FileText } from 'lucide-react'
 import { Modal, Button } from '../ui'
 import { money, fmtDate } from '../../lib/helpers'
 import type { ProductionMaterialDispatchRow } from '@shared/types/pos-api'

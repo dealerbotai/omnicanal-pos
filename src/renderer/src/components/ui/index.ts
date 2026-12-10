@@ -7,6 +7,7 @@ export { Drawer, type DrawerProps } from './Drawer'
 export { ToastViewport, toast, notifyToast, type ToastItem, type ToastVariant } from './Toast'
 export { Table, TBody, TD, TDMoney, TFoot, TH, THead, TR } from './Table'
 export { Thumb } from './Thumb'
+export { TrafficLights } from './TrafficLights'
 export { useViewMode, ViewModeToggle, type ViewMode } from './ViewModeToggle'
 export { useTableColumnManager, type ColumnDef } from './TableColumnCustomizer'
 export {

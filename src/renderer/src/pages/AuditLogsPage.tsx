@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   AlertOctagon,
   AlertTriangle,
-  Calendar,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -11,22 +9,17 @@ import {
   Info,
   Lock,
   RefreshCw,
-  Search,
   Shield,
   ShieldAlert,
-  ShieldCheck,
-  UserCheck
+  ShieldCheck
 } from 'lucide-react'
 import { useAuth } from '../app/AuthProvider'
 import { TENANT_ID, errMessage, fmtDate } from '../lib/helpers'
 import {
   Alert,
-  Badge,
   Button,
   Card,
   CardBody,
-  CardHeader,
-  Field,
   Input,
   Modal,
   Select,
@@ -42,6 +35,15 @@ import {
   type TableGroupOption
 } from '../components/ui'
 import type { AuditLogRow, AuditSeverity } from '@shared/types/pos-api'
+
+function formatAuditDetailsJson(raw?: string | null): string {
+  if (!raw) return 'Sin detalles adicionales.'
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
 
 export function AuditLogsPage() {
   const { session, can, isSuperAdmin } = useAuth()
@@ -74,12 +76,12 @@ export function AuditLogsPage() {
   const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null)
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
-  const isAuthorized = isSuperAdmin || session?.user?.role === 'admin'
+  const isAuthorized = isSuperAdmin || session?.role === 'admin' || can('audit.view')
 
   const AUDIT_GROUP_OPTIONS: TableGroupOption<AuditLogRow>[] = [
     { value: 'module', label: 'Módulo', key: (r) => r.module || 'Sin módulo' },
     { value: 'severity', label: 'Severidad', key: (r) => r.severity || 'Sin severidad' },
-    { value: 'user', label: 'Usuario', key: (r) => r.userName || r.userEmail || 'Sistema' }
+    { value: 'user', label: 'Usuario', key: (r) => r.username || 'Sistema' }
   ]
   const {
     groupBy: auditGroupBy,
@@ -210,7 +212,7 @@ export function AuditLogsPage() {
 
       {notice && (
         <Alert
-          tone={notice.type === 'ok' ? 'success' : 'critical'}
+          variant={notice.type === 'ok' ? 'success' : 'error'}
           onDismiss={() => setNotice(null)}
         >
           {notice.text}
@@ -356,7 +358,7 @@ export function AuditLogsPage() {
                   <TD className="capitalize font-semibold text-xs text-ink">{log.module}</TD>
                   <TD className="data-cell-primary font-medium text-xs text-ink">{log.action}</TD>
                   <TD className="text-xs text-ink-muted">
-                    <span className="font-semibold text-ink">{log.userName || log.userEmail || 'Sistema'}</span>
+                    <span className="font-semibold text-ink">{log.username || 'Sistema'}</span>
                     {log.userRole && (
                       <span className="block text-[10px] text-ink-soft uppercase">{log.userRole}</span>
                     )}
@@ -451,7 +453,7 @@ export function AuditLogsPage() {
               <div>
                 <span className="text-[10px] uppercase text-ink-muted block">Usuario / Actor:</span>
                 <span className="font-semibold text-ink">
-                  {selectedLog.userName} ({selectedLog.userRole || 'sin rol'})
+                  {selectedLog.username || 'Sistema'} ({selectedLog.userRole || 'sin rol'})
                 </span>
               </div>
             </div>
@@ -461,7 +463,7 @@ export function AuditLogsPage() {
                 Carga Útil / Parámetros (JSON Payload):
               </span>
               <pre className="p-3 bg-surface-sunken border border-line rounded-lg font-mono text-[11px] text-ink-soft overflow-x-auto max-h-60">
-                {JSON.stringify(selectedLog.details, null, 2)}
+                {formatAuditDetailsJson(selectedLog.detailsJson)}
               </pre>
             </div>
 

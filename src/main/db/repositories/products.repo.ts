@@ -1,3 +1,4 @@
+import type { CatalogProductRow } from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 import { getOwnServerUrls } from '../../services/own-server.config'
 
@@ -110,7 +111,7 @@ export function listProducts(params: {
   warehouseId?: string
   limit?: number
   offset?: number
-}) {
+}): CatalogProductRow[] {
   const db = getDb()
   const q = (params.q || '').trim()
   const like = `%${q}%`
@@ -136,7 +137,7 @@ export function listProducts(params: {
        ORDER BY p.name ASC
        LIMIT ? OFFSET ?`
     )
-    .all(...args)
+    .all(...args) as CatalogProductRow[]
 }
 
 export function getProductById(params: { tenantId: string; id: string; warehouseId?: string }) {

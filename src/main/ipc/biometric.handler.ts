@@ -115,14 +115,14 @@ export function registerBiometricHandlers(): void {
   )
 
   registerModularIpcHandler(
-    { channel: IPC_CHANNELS.biometric.usbConfigure, requireSession: true },
+    { channel: IPC_CHANNELS.biometric.usbConfigure, permission: 'biometrics.manage' },
     (params) => biometricBAL.configureUsbScanner(params)
   )
 
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.biometric.simulateScan,
-      requireSession: true,
+      permission: 'biometrics.manage',
       warehouseFields: ['warehouseId']
     },
     (params) =>

@@ -1,21 +1,16 @@
 import { IPC_CHANNELS } from '../../shared/ipc-channels'
+import type {
+  SupportTicket,
+  TicketsApiContract
+} from '../../shared/types/contracts/platform.contract'
 import { registerModularIpcHandler } from '../core/ipc/create-ipc-handler'
-import {
-  addTicketComment,
-  createTicket,
-  getTicket,
-  listTicketAgents,
-  listTicketComments,
-  listTickets,
-  ticketStats,
-  updateTicket,
-  type TicketScope
-} from '../db/repositories/tickets.repo'
+import type { TicketScope } from '../core/persistence/ports/platform.repository.port'
+import { resolvePlatformService } from '../modules/platform/platform.service'
 import { requireAuth } from '../security/auth'
 import { scheduleTenantCloudSync } from '../services/cloud-sync.service'
 
-function realTenant(sessionTenant: string | undefined, fallback: string): string {
-  return sessionTenant && sessionTenant !== 'system' ? sessionTenant : fallback
+function realTenant(sessionTenant: string | undefined, fallback?: string): string {
+  return sessionTenant && sessionTenant !== 'system' ? sessionTenant : fallback || 'eskinboots'
 }
 
 function syncSoon<T extends { tenantId: string }>(ticket: T): T {
@@ -29,23 +24,26 @@ function syncSoon<T extends { tenantId: string }>(ticket: T): T {
  * - `tickets.manage`: todos los tickets de su empresa.
  * - Resto: solo los tickets que creó.
  */
-function resolveScope(tenantId: string): { scope: TicketScope; canManage: boolean } {
+function resolveScope(tenantId?: string): { scope: TicketScope; canManage: boolean } {
   const s = requireAuth()
-  const canManage = s.isSuperAdmin || s.permissions.includes('tickets.manage')
+  const canManage = Boolean(s.isSuperAdmin || s.permissions.includes('tickets.manage'))
   if (s.isSuperAdmin) return { scope: { tenantId: null }, canManage }
-  if (canManage) return { scope: { tenantId: s.tenantId || tenantId }, canManage }
-  return { scope: { tenantId: s.tenantId || tenantId, onlyCreatedBy: s.userId }, canManage }
+  if (canManage) return { scope: { tenantId: s.tenantId || tenantId || null }, canManage }
+  return {
+    scope: { tenantId: s.tenantId || tenantId || null, onlyCreatedBy: s.userId },
+    canManage
+  }
 }
 
 export function registerTicketsHandlers(): void {
-  registerModularIpcHandler(
+  registerModularIpcHandler<NonNullable<Parameters<TicketsApiContract['list']>[0]>>(
     { channel: IPC_CHANNELS.tickets.list, permission: 'tickets.create' },
-    (params: any) => {
+    (params) => {
       const s = requireAuth()
-      const { scope, canManage } = resolveScope(params.tenantId)
+      const { scope, canManage } = resolveScope(params?.tenantId)
       const effective: TicketScope =
         params?.mine && canManage ? { ...scope, onlyCreatedBy: s.userId } : scope
-      return listTickets(effective, {
+      return resolvePlatformService().tickets.list(effective, {
         q: params?.q,
         status: params?.status,
         type: params?.type,
@@ -56,22 +54,33 @@ export function registerTicketsHandlers(): void {
     }
   )
 
-  registerModularIpcHandler(
+  registerModularIpcHandler<Parameters<TicketsApiContract['getById']>[0]>(
     { channel: IPC_CHANNELS.tickets.getById, permission: 'tickets.create' },
-    (params: any) => {
-      const { scope, canManage } = resolveScope(params.tenantId)
-      const ticket = getTicket(scope, String(params?.id || ''))
+    async (params) => {
+      const { scope, canManage } = resolveScope(params?.tenantId)
+      const ticketsPort = resolvePlatformService().tickets
+      const ticket = await ticketsPort.get(scope, String(params?.id || ''))
       if (!ticket) return null
-      return { ticket, comments: listTicketComments(ticket.id, canManage) }
+      const comments = await ticketsPort.listComments(ticket.id, canManage, ticket.tenantId)
+      return { ticket, comments }
     }
   )
 
-  registerModularIpcHandler(
-    { channel: IPC_CHANNELS.tickets.create, permission: 'tickets.create' },
-    (params: any) => {
+  registerModularIpcHandler<Parameters<TicketsApiContract['create']>[0], SupportTicket>(
+    {
+      channel: IPC_CHANNELS.tickets.create,
+      permission: 'tickets.create',
+      mutation: {
+        module: 'tickets',
+        action: 'TICKET_CREATE',
+        operation: 'CREATE',
+        resolveEntityId: (_p, res) => res?.id
+      }
+    },
+    async (params) => {
       const s = requireAuth()
-      return syncSoon(createTicket({
-        tenantId: realTenant(s.tenantId, params.tenantId),
+      const created = await resolvePlatformService().tickets.create({
+        tenantId: realTenant(s.tenantId, params?.tenantId),
         title: String(params?.title || ''),
         description: params?.description,
         type: params?.type,
@@ -79,41 +88,65 @@ export function registerTicketsHandlers(): void {
         module: params?.module,
         userId: s.userId,
         userName: s.displayName || s.username
-      }))
+      })
+      return syncSoon(created)
     }
   )
 
-  registerModularIpcHandler(
-    { channel: IPC_CHANNELS.tickets.addComment, permission: 'tickets.create' },
-    (params: any) => {
+  registerModularIpcHandler<Parameters<TicketsApiContract['addComment']>[0], SupportTicket>(
+    {
+      channel: IPC_CHANNELS.tickets.addComment,
+      permission: 'tickets.create',
+      mutation: {
+        module: 'tickets',
+        action: 'TICKET_COMMENT',
+        operation: 'UPDATE',
+        resolveEntityId: (p) => p?.id
+      }
+    },
+    async (params) => {
       const s = requireAuth()
-      const { scope, canManage } = resolveScope(params.tenantId)
-      const ticket = getTicket(scope, String(params?.id || ''))
+      const { scope, canManage } = resolveScope(params?.tenantId)
+      const ticketsPort = resolvePlatformService().tickets
+      const ticket = await ticketsPort.get(scope, String(params?.id || ''))
       if (!ticket) throw new Error('Ticket no encontrado')
-      return syncSoon(addTicketComment({
+      const updated = await ticketsPort.addComment({
         ticket,
         body: String(params?.body || ''),
         isInternal: canManage && !!params?.isInternal,
         userId: s.userId,
         userName: s.displayName || s.username
-      }))
+      })
+      return syncSoon(updated)
     }
   )
 
-  registerModularIpcHandler(
-    { channel: IPC_CHANNELS.tickets.update, permission: 'tickets.create' },
-    (params: any) => {
+  registerModularIpcHandler<Parameters<TicketsApiContract['update']>[0], SupportTicket>(
+    {
+      channel: IPC_CHANNELS.tickets.update,
+      permission: 'tickets.create',
+      mutation: {
+        module: 'tickets',
+        action: 'TICKET_UPDATE',
+        operation: 'UPDATE',
+        resolveEntityId: (p) => p?.id
+      }
+    },
+    async (params) => {
       const s = requireAuth()
-      const { scope, canManage } = resolveScope(params.tenantId)
-      const ticket = getTicket(scope, String(params?.id || ''))
+      const { scope, canManage } = resolveScope(params?.tenantId)
+      const ticketsPort = resolvePlatformService().tickets
+      const ticket = await ticketsPort.get(scope, String(params?.id || ''))
       if (!ticket) throw new Error('Ticket no encontrado')
       if (!canManage) {
         // El solicitante solo puede cerrar su ticket o reabrirlo.
-        const onlyStatus = Object.keys(params).every((k) => ['tenantId', 'id', 'status'].includes(k))
-        const allowed = params.status === 'closed' || params.status === 'open'
+        const onlyStatus = Object.keys(params || {}).every((k) =>
+          ['tenantId', 'id', 'status'].includes(k)
+        )
+        const allowed = params?.status === 'closed' || params?.status === 'open'
         if (!onlyStatus || !allowed) throw new Error('Permiso denegado: tickets.manage')
       }
-      return syncSoon(updateTicket({
+      const updated = await ticketsPort.update({
         ticket,
         status: params?.status,
         priority: params?.priority,
@@ -121,17 +154,19 @@ export function registerTicketsHandlers(): void {
         resolution: params?.resolution,
         userId: s.userId,
         userName: s.displayName || s.username
-      }))
+      })
+      return syncSoon(updated)
     }
   )
 
-  registerModularIpcHandler(
+  registerModularIpcHandler<Parameters<TicketsApiContract['stats']>[0]>(
     { channel: IPC_CHANNELS.tickets.stats, permission: 'tickets.manage' },
-    (params: any) => ticketStats(resolveScope(params?.tenantId).scope)
+    (params) => resolvePlatformService().tickets.stats(resolveScope(params?.tenantId).scope)
   )
 
-  registerModularIpcHandler(
+  registerModularIpcHandler<Parameters<TicketsApiContract['agents']>[0]>(
     { channel: IPC_CHANNELS.tickets.agents, permission: 'tickets.manage' },
-    (params: any) => listTicketAgents(resolveScope(params?.tenantId).scope.tenantId)
+    (params) =>
+      resolvePlatformService().tickets.listAgents(resolveScope(params?.tenantId).scope.tenantId)
   )
 }

@@ -1,5 +1,6 @@
 import { getDb } from '../../client'
 import {
+  hasDataProvider,
   registerDataProvider,
   type DataProviderContainer
 } from '../../../core/persistence/provider-registry'
@@ -30,5 +31,7 @@ export function createSqliteDataProvider(): DataProviderContainer {
 }
 
 export function ensureDefaultSqliteProviderRegistered(): void {
-  registerDataProvider('sqlite', createSqliteDataProvider)
+  if (!hasDataProvider('sqlite')) {
+    registerDataProvider('sqlite', createSqliteDataProvider)
+  }
 }

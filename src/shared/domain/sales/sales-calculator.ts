@@ -73,15 +73,15 @@ export function resolveEffectiveUnitPrice(params: {
   baseSalePrice?: number | null
   requirePositiveClearance?: boolean
 }): number {
-  if (params.explicitPriceUnit != null) {
-    return Number(params.explicitPriceUnit)
-  }
   const isClearance = Boolean(params.isClearance)
   if (isClearance && params.clearancePrice != null) {
     const cp = Number(params.clearancePrice)
     if (!params.requirePositiveClearance || cp > 0) {
       return cp
     }
+  }
+  if (params.explicitPriceUnit != null) {
+    return Number(params.explicitPriceUnit)
   }
   if (params.variantPriceOverride != null) {
     return Number(params.variantPriceOverride)

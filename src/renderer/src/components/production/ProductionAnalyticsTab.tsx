@@ -3,7 +3,6 @@ import {
   BarChart3,
   Calendar,
   Layers,
-  Sparkles,
   TrendingUp,
   Boxes,
   Users,
@@ -12,20 +11,12 @@ import {
   RefreshCw,
   FileSpreadsheet,
   Printer,
-  Download,
   Filter,
-  Search,
   X,
   Building2,
-  Footprints,
-  Scissors,
-  Hammer,
-  PackageCheck
+  Footprints
 } from 'lucide-react'
-import type {
-  ProductionAnalyticsReport,
-  ProductionDepartmentStage
-} from '@shared/types/pos-api'
+import type { ProductionAnalyticsReport } from '@shared/types/pos-api'
 import { useAuth } from '../../app/AuthProvider'
 import {
   TableGroupRow,
@@ -107,7 +98,7 @@ export function ProductionAnalyticsTab({ tenantId: propTenantId }: ProductionAna
   })
 
   useEffect(() => {
-    window.posApi?.system?.getCompanyConfig?.(activeTenantId).then((cfg: any) => {
+    window.posApi?.system?.getCompanyConfig?.({ tenantId: activeTenantId }).then((cfg: any) => {
       if (cfg?.companyName || cfg?.legalName) {
         setCompanyName(cfg.companyName || cfg.legalName)
       } else if (activeTenantId.toLowerCase().includes('barranca')) {
@@ -350,7 +341,6 @@ export function ProductionAnalyticsTab({ tenantId: propTenantId }: ProductionAna
     setError('')
     try {
       const lines: string[] = []
-      const sep = ','
       const q = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`
 
       const now = new Date()

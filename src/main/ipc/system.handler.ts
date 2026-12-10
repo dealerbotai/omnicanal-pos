@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, nativeImage } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import * as XLSX from 'xlsx'
@@ -177,7 +177,29 @@ export function registerSystemHandlers(): void {
             : ext === 'webp'
               ? 'image/webp'
               : 'image/jpeg'
-      const buf = fs.readFileSync(filePath)
+      let buf: Buffer = fs.readFileSync(filePath)
+      // Comprimir/redimensionar imágenes raster > 256 KB para no inflar tenants.settings
+      if (ext !== 'svg' && buf.length > 256 * 1024) {
+        try {
+          const img = nativeImage.createFromBuffer(buf)
+          if (!img.isEmpty()) {
+            const size = img.getSize()
+            const maxDim = 600
+            const resized =
+              size.width > maxDim || size.height > maxDim
+                ? img.resize(
+                    size.width >= size.height ? { width: maxDim } : { height: maxDim }
+                  )
+                : img
+            const compressed = ext === 'png' ? resized.toPNG() : resized.toJPEG(82)
+            if (compressed.length > 0 && compressed.length < buf.length) {
+              buf = compressed
+            }
+          }
+        } catch {
+          // Conservar buffer original si nativeImage no soporta el formato (ej. webp en ciertos entornos)
+        }
+      }
       const dataUrl = `data:${mime};base64,${buf.toString('base64')}`
       return {
         ok: true,
@@ -187,9 +209,52 @@ export function registerSystemHandlers(): void {
     }
   )
 
+  registerModularIpcHandler<{ includeImage?: boolean; includeText?: boolean }>(
+    {
+      channel: IPC_CHANNELS.system.readClipboard,
+      requireSession: true,
+      tenantScoped: false
+    },
+    async (params) => {
+      const includeText = params?.includeText !== false
+      const includeImage = params?.includeImage !== false
+      const text = includeText ? clipboard.readText() || '' : ''
+      let imageDataUrl: string | null = null
+
+      if (includeImage) {
+        try {
+          const img = clipboard.readImage()
+          if (!img.isEmpty()) {
+            const size = img.getSize()
+            const maxDim = 1000
+            const resized =
+              size.width > maxDim || size.height > maxDim
+                ? img.resize(
+                    size.width >= size.height ? { width: maxDim } : { height: maxDim }
+                  )
+                : img
+            const pngBuf = resized.toPNG()
+            if (pngBuf.length > 0) {
+              imageDataUrl = `data:image/png;base64,${pngBuf.toString('base64')}`
+            }
+          }
+        } catch {
+          imageDataUrl = null
+        }
+      }
+
+      return {
+        ok: true,
+        text,
+        imageDataUrl
+      }
+    }
+  )
+
   registerModularIpcHandler<{ filePath?: string }>(
     {
       channel: IPC_CHANNELS.system.openExcelViewerWindow,
+      requireSession: true,
       tenantScoped: false
     },
     async (params) => {
@@ -201,6 +266,7 @@ export function registerSystemHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.system.selectExcelFileDialog,
+      requireSession: true,
       tenantScoped: false
     },
     async (_params, event) => {
@@ -210,8 +276,8 @@ export function registerSystemHandlers(): void {
         properties: ['openFile'],
         filters: [
           {
-            name: 'Libros de Excel (*.xlsx, *.xls, *.csv)',
-            extensions: ['xlsx', 'xls', 'csv']
+            name: 'Libros de Excel (*.xlsx, *.xlsm, *.xls, *.csv)',
+            extensions: ['xlsx', 'xlsm', 'xls', 'csv']
           },
           { name: 'Todos los Archivos', extensions: ['*'] }
         ]
@@ -226,6 +292,7 @@ export function registerSystemHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.system.selectQdfFileDialog,
+      requireSession: true,
       tenantScoped: false
     },
     async (_params, event) => {
@@ -248,19 +315,28 @@ export function registerSystemHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.system.getPredefinedExcelFiles,
+      requireSession: true,
       tenantScoped: false
     },
     async (): Promise<PredefinedExcelFile[]> => {
+      const downloadsDir = app.getPath('downloads')
+      const cwd = process.cwd()
       const candidates = [
         {
           name: 'Barranca Boots Consolidado (166 Hojas)',
-          path: 'C:\\Users\\gela6\\Downloads\\Barranca_Boots_Consolidado.xlsx',
+          paths: [
+            path.join(cwd, 'Consolidado_Barranca_Boots.xlsx'),
+            path.join(downloadsDir, 'Barranca_Boots_Consolidado.xlsx')
+          ],
           description:
             'Pedidos de clientes, 3,196 facturas/remisiones COREM, tabulador de destajos LFT, avances de planta y piochas.'
         },
         {
           name: 'Inventario Materiales Octubre 2026',
-          path: 'C:\\Users\\gela6\\Downloads\\INVENTARIO  MATERIALES 2026 OCT.xlsx',
+          paths: [
+            path.join(cwd, 'INVENTARIO  MATERIALES 2026 OCT.xlsx'),
+            path.join(downloadsDir, 'INVENTARIO  MATERIALES 2026 OCT.xlsx')
+          ],
           description:
             'Catálogo de materias primas e insumos industriales de calzado con precios y clasificaciones.'
         }
@@ -268,11 +344,12 @@ export function registerSystemHandlers(): void {
 
       const found: PredefinedExcelFile[] = []
       for (const c of candidates) {
-        if (fs.existsSync(c.path)) {
-          const stat = fs.statSync(c.path)
+        const hitPath = c.paths.find((p) => fs.existsSync(p))
+        if (hitPath) {
+          const stat = fs.statSync(hitPath)
           found.push({
             name: c.name,
-            path: c.path,
+            path: hitPath,
             size: stat.size,
             description: c.description
           })
@@ -285,6 +362,7 @@ export function registerSystemHandlers(): void {
   registerModularIpcHandler<{ filePath: string; sheetName?: string }, ExcelWorkbookInfo>(
     {
       channel: IPC_CHANNELS.system.parseExcelFile,
+      requireSession: true,
       tenantScoped: false
     },
     async (params) => {

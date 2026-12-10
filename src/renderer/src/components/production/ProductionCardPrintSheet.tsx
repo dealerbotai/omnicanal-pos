@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Printer, X, CheckCircle2, Layers, Users } from 'lucide-react'
-import { SIZES_HALF_STEPS_10_TO_32, formatShoeSize } from '../purchases/PurchaseOrderPrintSheet'
+import { formatShoeSize } from '../purchases/PurchaseOrderPrintSheet'
 import { code128Bars } from '@shared/lib/barcode'
 import type { ProductionCardRow, ProductionDepartmentStage, CompanyDynamicConfig } from '@shared/types/pos-api'
 

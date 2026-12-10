@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid'
+import type { WarehouseRow } from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
 export type WarehouseInput = {
@@ -19,7 +20,10 @@ const BASE_SELECT = `SELECT w.id, w.tenant_id as tenantId, w.code, w.name, w.rol
         w.created_at as createdAt, w.updated_at as updatedAt
  FROM warehouses w`
 
-export function listWarehouses(params: { tenantId: string; includeInactive?: boolean }) {
+export function listWarehouses(params: {
+  tenantId: string
+  includeInactive?: boolean
+}): WarehouseRow[] {
   const db = getDb()
   const where = params.includeInactive ? 'w.tenant_id=?' : 'w.tenant_id=? AND w.is_active=1'
   const rows = db
@@ -32,7 +36,7 @@ export function listWarehouses(params: { tenantId: string; includeInactive?: boo
        WHERE ${where}
        ORDER BY w.is_default DESC, w.name ASC`
     )
-    .all(params.tenantId) as any[]
+    .all(params.tenantId) as WarehouseRow[]
   for (const r of rows) {
     r.skus = r.skus ?? 0
     r.units = r.units ?? 0
@@ -40,13 +44,13 @@ export function listWarehouses(params: { tenantId: string; includeInactive?: boo
   return rows
 }
 
-export function getWarehouseById(params: { tenantId: string; id: string }) {
+export function getWarehouseById(params: { tenantId: string; id: string }): WarehouseRow | null {
   const db = getDb()
   const row = db.prepare(`${BASE_SELECT} WHERE tenant_id=? AND id=?`).get(params.tenantId, params.id)
-  return (row as any) || null
+  return (row as WarehouseRow | undefined) || null
 }
 
-export function saveWarehouse(input: WarehouseInput) {
+export function saveWarehouse(input: WarehouseInput): WarehouseRow {
   const db = getDb()
   const code = (input.code || '').trim()
   const name = (input.name || '').trim()
@@ -107,5 +111,5 @@ export function saveWarehouse(input: WarehouseInput) {
   })
 
   const id = run()
-  return getWarehouseById({ tenantId: input.tenantId, id })
+  return getWarehouseById({ tenantId: input.tenantId, id })!
 }

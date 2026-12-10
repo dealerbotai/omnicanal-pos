@@ -5,6 +5,7 @@ import { createWindow } from './app/window'
 import { registerIpcHandlers } from './ipc/registry'
 import { applyUpdaterFeed } from './ipc/updater.handler'
 import { getDb } from './db/client'
+import { ensureDefaultSqliteProviderRegistered } from './db/providers/sqlite'
 import { biometricBAL } from './services/biometric/biometric-abstraction.service'
 import { flushAuditQueue } from './db/repositories/audit.repo'
 import { syncAllActiveTenantsWithSupabase, checkOnlineStatus } from './services/cloud-sync.service'
@@ -20,6 +21,9 @@ const gotSingleInstanceLock =
 if (!gotSingleInstanceLock) {
   app.quit()
 } else {
+  ensureDefaultSqliteProviderRegistered()
+  registerIpcHandlers()
+
   app.on('second-instance', () => {
     const windows = BrowserWindow.getAllWindows()
     if (windows.length > 0) {
@@ -40,7 +44,6 @@ if (!gotSingleInstanceLock) {
     getDb()
     await startLocalSyncHubIfEnabled()
     biometricBAL.init()
-    registerIpcHandlers()
     createWindow()
 
     // Comprobación de actualizaciones en segundo plano al arrancar la app

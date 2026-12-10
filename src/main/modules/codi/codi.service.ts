@@ -23,6 +23,7 @@ import type {
   CodiChargeDto,
   CodiChargePaymentDto,
   CodiConfigInfo,
+  CodiConnectionTestResult,
   CodiMode,
   ConfirmCodiSaleInput,
   ConfirmLaundryOrderPaymentInput,
@@ -37,6 +38,7 @@ import { laundryRepo } from '../../db/repositories/laundry.repo'
 import {
   mockPeyClient,
   PEY_QR_EXPIRATION_SECONDS,
+  PeyApiError,
   RealPeyClient,
   type PeyClientPort,
   type PeyQrTransaction
@@ -127,6 +129,20 @@ function numRefFor(): string {
   return String(Date.now()).slice(-7)
 }
 
+/**
+ * pey entrega `qrImage` como PNG en base64 (format: byte). Algunos proxies
+ * devuelven un data URL completo; se normaliza a base64 puro para que el
+ * renderer pueda anteponer `data:image/png;base64,` sin duplicar el prefijo.
+ */
+function normalizeQrImageBase64(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const comma = trimmed.indexOf(',')
+  if (trimmed.startsWith('data:') && comma >= 0) return trimmed.slice(comma + 1)
+  return trimmed
+}
+
 export class CodiApplicationService {
   /** Crea el QR CoDi (pey o simulado) y guarda el cobro. No crea la venta.
    *  Con `laundryOrderId`, el importe es el saldo pendiente de la orden y, si
@@ -173,7 +189,7 @@ export class CodiApplicationService {
       tenantId,
       codiQrId: qr.id,
       qrString: qr.qrString,
-      qrImageBase64: qr.qrImage,
+      qrImageBase64: normalizeQrImageBase64(qr.qrImage),
       amount,
       concept,
       numRef,
@@ -418,6 +434,51 @@ export class CodiApplicationService {
       bankAccountId: input.bankAccountId
     })
     return this.getConfig(input.tenantId)
+  }
+
+  /**
+   * Prueba la conexión con pey. En modo real genera un QR CoDi con importe 0
+   * (la spec permite que el pagador capture el importe): no mueve dinero y
+   * valida que la llave tenga el producto CoDi habilitado. No guarda el cobro
+   * en `codi_charges`.
+   */
+  public async testConnection(tenantId: string): Promise<CodiConnectionTestResult> {
+    const config = resolveCodiConfig(tenantId)
+    if (config.mode === 'demo') {
+      return {
+        ok: true,
+        mode: 'demo',
+        message:
+          'Modo demo: no hay API key configurada. El QR y el pago son simulados; guarda la llave de pey para operar en modo real.'
+      }
+    }
+    const client = resolvePeyClient(config)
+    try {
+      await client.createQr({
+        amount: 0,
+        concept: 'Prueba de conexión CoDi',
+        expiration: 360,
+        generateImage: false,
+        bankAccountId: config.bankAccountId || null
+      })
+      return {
+        ok: true,
+        mode: 'real',
+        message: 'Conexión correcta: la llave de pey puede generar QR CoDi.'
+      }
+    } catch (err) {
+      const message =
+        err instanceof PeyApiError
+          ? `${err.message}${
+              err.errorType === 'INVALID_STATE'
+                ? ' — habilita el producto CoDi para esta llave/cuenta en el portal de pey.'
+                : ''
+            }`
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      return { ok: false, mode: 'real', message }
+    }
   }
 }
 

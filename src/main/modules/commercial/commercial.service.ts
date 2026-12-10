@@ -5,7 +5,6 @@ import {
   resolveDomainRepository
 } from '../../core/persistence/provider-registry'
 import { ensureDefaultSqliteProviderRegistered } from '../../db/providers/sqlite'
-import { SqliteCommercialRepository } from '../../db/providers/sqlite/sqlite-commercial.repository'
 
 export interface CommercialServiceDeps {
   readonly unitOfWork: IUnitOfWork
@@ -56,10 +55,7 @@ export class CommercialApplicationService {
 export function resolveCommercialService(): CommercialApplicationService {
   ensureDefaultSqliteProviderRegistered()
   const provider = getDataProvider()
-  const commercialRepo = resolveDomainRepository(
-    'commercial',
-    () => new SqliteCommercialRepository()
-  )
+  const commercialRepo = resolveDomainRepository('commercial')
   return new CommercialApplicationService({
     unitOfWork: provider.unitOfWork,
     commercialRepo

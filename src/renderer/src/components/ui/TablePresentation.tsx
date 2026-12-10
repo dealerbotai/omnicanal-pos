@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ClipboardList, Search } from 'lucide-react'
 import { cn } from '../../lib/cn'
 
@@ -49,13 +49,17 @@ export function useTableGrouping<T>(
 ) {
   const [groupBy, setGroupBy] = useState('none')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const optionsRef = useRef(options)
+  optionsRef.current = options
+  const totalAccessorRef = useRef(totalAccessor)
+  totalAccessorRef.current = totalAccessor
 
   const groupedRows = useMemo<TableGroupedRow<T>[]>(() => {
     if (groupBy === 'none') {
       return rows.map((row, index) => ({ kind: 'row', index, row }))
     }
 
-    const option = options.find((item) => item.value === groupBy)
+    const option = optionsRef.current.find((item) => item.value === groupBy)
     if (!option) {
       return rows.map((row, index) => ({ kind: 'row', index, row }))
     }
@@ -68,6 +72,8 @@ export function useTableGrouping<T>(
       buckets.set(key, current)
     }
 
+    const accessor = totalAccessorRef.current
+
     return Array.from(buckets.entries()).flatMap(([key, items]) => {
       const isCollapsed = Boolean(collapsed[key])
       return [
@@ -76,10 +82,10 @@ export function useTableGrouping<T>(
           key,
           label: key,
           count: items.length,
-          total: totalAccessor
-            ? items.reduce((sum, row) => sum + (totalAccessor(row) || 0), 0)
+          total: accessor
+            ? items.reduce((sum, row) => sum + (accessor(row) || 0), 0)
             : 0,
-          hasTotal: Boolean(totalAccessor),
+          hasTotal: Boolean(accessor),
           collapsed: isCollapsed
         },
         ...(isCollapsed
@@ -87,7 +93,7 @@ export function useTableGrouping<T>(
           : items.map((row, index) => ({ kind: 'row' as const, index, row })))
       ]
     })
-  }, [rows, options, groupBy, collapsed, totalAccessor])
+  }, [rows, groupBy, collapsed])
 
   const changeGroupBy = (value: string) => {
     setGroupBy(value)

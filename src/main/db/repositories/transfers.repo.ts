@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid'
+import type { StockTransferRow } from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 import { enqueueSync } from './sync.repo'
 
@@ -17,7 +18,11 @@ function nextTransferNumber(db: any, tenantId: string) {
   return num
 }
 
-export function listTransfers(params: { tenantId: string; status?: string; limit?: number }) {
+export function listTransfers(params: {
+  tenantId: string
+  status?: string
+  limit?: number
+}): StockTransferRow[] {
   const db = getDb()
   const limit = Math.min(Math.max(params.limit ?? 50, 1), 200)
   const base = `SELECT t.id, t.transfer_number as transferNumber, t.status,
@@ -47,7 +52,7 @@ export function listTransfers(params: { tenantId: string; status?: string; limit
   return rows
 }
 
-export function getTransfer(params: { tenantId: string; id: string }) {
+export function getTransfer(params: { tenantId: string; id: string }): StockTransferRow | null {
   const db = getDb()
   const row = db
     .prepare(
@@ -115,7 +120,7 @@ export function createTransfer(input: {
     const updInv = db.prepare(
       `UPDATE inventory SET quantity_on_hand = quantity_on_hand - ?, quantity_available = quantity_available - ?,
        last_movement_at=datetime('now','utc'), updated_at=datetime('now','utc'), version=version+1
-       WHERE id=?`
+       WHERE id=? AND tenant_id=?`
     )
     const details: string[] = []
 
@@ -140,7 +145,7 @@ export function createTransfer(input: {
         if ((inv.quantity_available || 0) < line.qty) {
           throw new Error(`Stock insuficiente de ${displayName} en ${from.name} (disponible: ${inv.quantity_available || 0})`)
         }
-        updInv.run(line.qty, line.qty, inv.id)
+        updInv.run(line.qty, line.qty, inv.id, input.tenantId)
       }
       details.push(`${variant ? variant.sku : p.sku} x${line.qty}`)
     }
@@ -170,7 +175,7 @@ export function createTransfer(input: {
   })
 
   const created = run()
-  return getTransfer({ tenantId: input.tenantId, id: created.id })
+  return getTransfer({ tenantId: input.tenantId, id: created.id })!
 }
 
 function moveTransfer(params: { tenantId: string; id: string }, next: 'received' | 'cancelled') {
@@ -186,9 +191,9 @@ function moveTransfer(params: { tenantId: string; id: string }, next: 'received'
 
     const items = db
       .prepare(
-        "SELECT product_id as productId, IFNULL(variant_id,'') as variantId, quantity FROM transfer_items WHERE transfer_id=?"
+        "SELECT product_id as productId, IFNULL(variant_id,'') as variantId, quantity FROM transfer_items WHERE transfer_id=? AND tenant_id=?"
       )
-      .all(t.id) as any[]
+      .all(t.id, params.tenantId) as any[]
 
     if (next === 'received') {
       const invStmt = db.prepare(
@@ -197,7 +202,7 @@ function moveTransfer(params: { tenantId: string; id: string }, next: 'received'
       const incInv = db.prepare(
         `UPDATE inventory SET quantity_on_hand = quantity_on_hand + ?, quantity_available = quantity_available + ?,
          last_movement_at=datetime('now','utc'), updated_at=datetime('now','utc'), version=version+1
-         WHERE id=?`
+         WHERE id=? AND tenant_id=?`
       )
       const insInv = db.prepare(
         `INSERT INTO inventory (id, tenant_id, warehouse_id, product_id, variant_id, quantity_on_hand, quantity_reserved, quantity_available, min_stock, max_stock, reorder_point, created_at, updated_at, version)
@@ -205,13 +210,13 @@ function moveTransfer(params: { tenantId: string; id: string }, next: 'received'
       )
       for (const it of items) {
         const row = invStmt.get(params.tenantId, t.toW, it.productId, it.variantId) as any
-        if (row) incInv.run(it.quantity, it.quantity, row.id)
+        if (row) incInv.run(it.quantity, it.quantity, row.id, params.tenantId)
         else insInv.run(uuidv4(), params.tenantId, t.toW, it.productId, it.variantId, it.quantity, it.quantity)
       }
       db.prepare(
         `UPDATE stock_transfers SET status='received', received_at=datetime('now','utc'),
-         updated_at=datetime('now','utc'), version=version+1 WHERE id=?`
-      ).run(t.id)
+         updated_at=datetime('now','utc'), version=version+1 WHERE id=? AND tenant_id=?`
+      ).run(t.id, params.tenantId)
     } else {
       const incInv = db.prepare(
         `UPDATE inventory SET quantity_on_hand = quantity_on_hand + ?, quantity_available = quantity_available + ?,
@@ -223,8 +228,8 @@ function moveTransfer(params: { tenantId: string; id: string }, next: 'received'
       }
       db.prepare(
         `UPDATE stock_transfers SET status='cancelled', cancelled_at=datetime('now','utc'),
-         updated_at=datetime('now','utc'), version=version+1 WHERE id=?`
-      ).run(t.id)
+         updated_at=datetime('now','utc'), version=version+1 WHERE id=? AND tenant_id=?`
+      ).run(t.id, params.tenantId)
     }
 
     enqueueSync(db, {
@@ -239,7 +244,7 @@ function moveTransfer(params: { tenantId: string; id: string }, next: 'received'
   })
 
   run()
-  return getTransfer({ tenantId: params.tenantId, id: params.id })
+  return getTransfer({ tenantId: params.tenantId, id: params.id })!
 }
 
 export function receiveTransfer(params: { tenantId: string; id: string }) {

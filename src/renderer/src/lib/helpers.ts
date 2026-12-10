@@ -46,8 +46,10 @@ export function setActiveWarehouse(id: string) {
   }
 }
 
+const CURRENCY_FMT = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
 export function money(n: number | null | undefined): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(n) || 0)
+  return CURRENCY_FMT.format(Number(n) || 0)
 }
 
 export function round2(n: number): number {

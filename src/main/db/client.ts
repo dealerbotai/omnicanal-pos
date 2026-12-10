@@ -224,6 +224,7 @@ function runMigrations(db: Database.Database) {
   ensureCodiLaundryOrderLink(db)
   rebuildUsersIfMissingSuperadmin(db)
   rebuildLaundryRentalsIfMissingCyclePeriod(db)
+  ensureLaundryPaymentMethodsAcceptCodi(db)
   rebuildProductionCardsIfOldConstraint(db)
 
   db.exec(`
@@ -511,12 +512,13 @@ function rebuildLaundryRentalsIfMissingCyclePeriod(db: Database.Database) {
           total_amount REAL NOT NULL DEFAULT 0,
           paid_amount REAL NOT NULL DEFAULT 0,
           payment_status TEXT NOT NULL DEFAULT 'paid' CHECK (payment_status IN ('pending','partial','paid')),
-          payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','card','transfer','other')),
+          payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','card','transfer','other','codi')),
           rental_status TEXT NOT NULL DEFAULT 'active' CHECK (rental_status IN ('active','completed','overdue','cancelled')),
           delivered_by TEXT,
           collected_by TEXT,
           accessories_json TEXT,
           inspection_notes TEXT,
+          ticket_number TEXT,
           created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
           updated_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
           version INTEGER NOT NULL DEFAULT 1,
@@ -526,20 +528,22 @@ function rebuildLaundryRentalsIfMissingCyclePeriod(db: Database.Database) {
           CONSTRAINT uq_laundry_rentals_number UNIQUE (tenant_id, rental_number)
         );
         INSERT INTO laundry_rentals_v2 (
-          id, tenant_id, rental_number, machine_id, customer_id,
+          id, tenant_id, rental_number, machine_id, service_mode,
+          cycle_duration_minutes, cycles_count, customer_id,
           customer_name, customer_phone, customer_address, customer_notes,
           start_date, end_date, returned_date, period_type, rental_amount,
-          deposit_amount, deposit_returned, delivery_fee, total_amount, paid_amount,
+          deposit_amount, deposit_returned, delivery_fee, supplies_amount, total_amount, paid_amount,
           payment_status, payment_method, rental_status, delivered_by, collected_by,
-          accessories_json, inspection_notes, created_at, updated_at, version
+          accessories_json, inspection_notes, ticket_number, created_at, updated_at, version
         )
         SELECT
-          id, tenant_id, rental_number, machine_id, customer_id,
+          id, tenant_id, rental_number, machine_id, service_mode,
+          cycle_duration_minutes, cycles_count, customer_id,
           customer_name, customer_phone, customer_address, customer_notes,
           start_date, end_date, returned_date, period_type, rental_amount,
-          deposit_amount, deposit_returned, delivery_fee, total_amount, paid_amount,
+          deposit_amount, deposit_returned, delivery_fee, supplies_amount, total_amount, paid_amount,
           payment_status, payment_method, rental_status, delivered_by, collected_by,
-          accessories_json, inspection_notes, created_at, updated_at, version
+          accessories_json, inspection_notes, ticket_number, created_at, updated_at, version
         FROM laundry_rentals;
         DROP TABLE laundry_rentals;
         ALTER TABLE laundry_rentals_v2 RENAME TO laundry_rentals;
@@ -554,8 +558,141 @@ function rebuildLaundryRentalsIfMissingCyclePeriod(db: Database.Database) {
   }
 }
 
-function rebuildUsersIfMissingSuperadmin(db: Database.Database) {
-  try {
+/**
+ * CobroDirecto · Lavandería: `laundry_rentals.payment_method` y
+ * `laundry_supply_sales.payment_method` aceptan 'codi' (lo escribe
+ * `applyCodiPayment`). Las bases existentes tienen el CHECK viejo; se
+ * reconstruye cada tabla (12 pasos de SQLite) conservando todas las filas.
+ * Idempotente: si la definición ya incluye 'codi', no hace nada.
+ */
+function ensureLaundryPaymentMethodsAcceptCodi(db: Database.Database): void {
+  const targets: {
+    table: string
+    columns: string[]
+    createSql: string
+    indexes: string[]
+  }[] = [
+    {
+      table: 'laundry_rentals',
+      columns: [
+        'id', 'tenant_id', 'rental_number', 'machine_id', 'service_mode',
+        'cycle_duration_minutes', 'cycles_count', 'customer_id',
+        'customer_name', 'customer_phone', 'customer_address', 'customer_notes',
+        'start_date', 'end_date', 'returned_date', 'period_type',
+        'rental_amount', 'deposit_amount', 'deposit_returned', 'delivery_fee',
+        'supplies_amount', 'total_amount', 'paid_amount',
+        'payment_status', 'payment_method', 'rental_status',
+        'delivered_by', 'collected_by', 'accessories_json', 'inspection_notes',
+        'ticket_number', 'created_at', 'updated_at', 'version'
+      ],
+      createSql: `CREATE TABLE laundry_rentals_v2 (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        rental_number TEXT NOT NULL,
+        machine_id TEXT NOT NULL,
+        service_mode TEXT NOT NULL DEFAULT 'in_store' CHECK (service_mode IN ('in_store','delivery')),
+        cycle_duration_minutes INTEGER DEFAULT 45,
+        cycles_count INTEGER DEFAULT 1,
+        customer_id TEXT,
+        customer_name TEXT NOT NULL DEFAULT 'Cliente en Local',
+        customer_phone TEXT,
+        customer_address TEXT,
+        customer_notes TEXT,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        returned_date TEXT,
+        period_type TEXT NOT NULL DEFAULT 'cycle' CHECK (period_type IN ('cycle','hour','days','week','month','custom')),
+        rental_amount REAL NOT NULL DEFAULT 0,
+        deposit_amount REAL NOT NULL DEFAULT 0,
+        deposit_returned REAL NOT NULL DEFAULT 0,
+        delivery_fee REAL NOT NULL DEFAULT 0,
+        supplies_amount REAL NOT NULL DEFAULT 0,
+        total_amount REAL NOT NULL DEFAULT 0,
+        paid_amount REAL NOT NULL DEFAULT 0,
+        payment_status TEXT NOT NULL DEFAULT 'paid' CHECK (payment_status IN ('pending','partial','paid')),
+        payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','card','transfer','other','codi')),
+        rental_status TEXT NOT NULL DEFAULT 'active' CHECK (rental_status IN ('active','completed','overdue','cancelled')),
+        delivered_by TEXT,
+        collected_by TEXT,
+        accessories_json TEXT,
+        inspection_notes TEXT,
+        ticket_number TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+        version INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+        FOREIGN KEY (machine_id) REFERENCES laundry_machines(id) ON DELETE RESTRICT,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+        CONSTRAINT uq_laundry_rentals_number UNIQUE (tenant_id, rental_number)
+      );`,
+      indexes: [
+        `CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_status ON laundry_rentals(tenant_id, rental_status)`,
+        `CREATE INDEX IF NOT EXISTS idx_laundry_rentals_dates ON laundry_rentals(tenant_id, start_date, end_date)`,
+        `CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_ticket ON laundry_rentals(tenant_id, ticket_number)`,
+        `CREATE INDEX IF NOT EXISTS idx_laundry_rentals_tenant_machine_status ON laundry_rentals(tenant_id, machine_id, rental_status)`
+      ]
+    },
+    {
+      table: 'laundry_supply_sales',
+      columns: [
+        'id', 'tenant_id', 'sale_number', 'customer_name', 'customer_phone',
+        'total_amount', 'paid_amount', 'payment_method', 'rental_id',
+        'order_id', 'notes', 'created_at', 'updated_at'
+      ],
+      createSql: `CREATE TABLE laundry_supply_sales_v2 (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        sale_number TEXT NOT NULL,
+        customer_name TEXT NOT NULL DEFAULT 'Venta de Mostrador',
+        customer_phone TEXT,
+        total_amount REAL NOT NULL DEFAULT 0,
+        paid_amount REAL NOT NULL DEFAULT 0,
+        payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','card','transfer','other','codi')),
+        rental_id TEXT,
+        order_id TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','utc')),
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+        FOREIGN KEY (rental_id) REFERENCES laundry_rentals(id) ON DELETE SET NULL,
+        FOREIGN KEY (order_id) REFERENCES laundry_orders(id) ON DELETE SET NULL,
+        CONSTRAINT uq_laundry_supply_sales_number UNIQUE (tenant_id, sale_number)
+      );`,
+      indexes: [
+        `CREATE INDEX IF NOT EXISTS idx_laundry_supply_sales_tenant ON laundry_supply_sales(tenant_id, created_at)`
+      ]
+    }
+  ]
+
+  for (const target of targets) {
+    try {
+      const row = db
+        .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name=?`)
+        .get(target.table) as { sql?: string } | undefined
+      if (!row?.sql || row.sql.includes("'codi'")) continue
+      const columnList = target.columns.join(', ')
+      db.pragma('foreign_keys = OFF')
+      try {
+        db.exec(
+          `BEGIN;
+           ${target.createSql}
+           INSERT INTO ${target.table}_v2 (${columnList})
+             SELECT ${columnList} FROM ${target.table};
+           DROP TABLE ${target.table};
+           ALTER TABLE ${target.table}_v2 RENAME TO ${target.table};
+           ${target.indexes.map((sql) => `${sql};`).join('\n')}
+           COMMIT;`
+        )
+      } finally {
+        db.pragma('foreign_keys = ON')
+      }
+    } catch (e) {
+      console.error(`Error migrando ${target.table} para aceptar pagos CoDi:`, e)
+    }
+  }
+}
+
+function rebuildUsersIfMissingSuperadmin(db: Database.Database) {  try {
     const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get() as any
     if (row?.sql && !row.sql.includes("'superadmin'")) {
       db.pragma('foreign_keys = OFF')

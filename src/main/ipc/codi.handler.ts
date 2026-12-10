@@ -18,6 +18,7 @@ import type {
 } from '../../shared/types/contracts/codi.contract'
 import { registerModularIpcHandler } from '../core/ipc/create-ipc-handler'
 import { resolveCodiService } from '../modules/codi/codi.service'
+import { resolveTenantId } from '../security/auth'
 
 export function registerCodiHandlers(): void {
   registerModularIpcHandler<CreateCodiChargeInput>(
@@ -92,7 +93,7 @@ export function registerCodiHandlers(): void {
       channel: IPC_CHANNELS.codi.getConfig,
       requireSession: true
     },
-    (params) => resolveCodiService().getConfig(params?.tenantId || 'eskinboots')
+    (params) => resolveCodiService().getConfig(resolveTenantId(params?.tenantId))
   )
 
   registerModularIpcHandler<SaveCodiConfigInput>(
@@ -101,5 +102,13 @@ export function registerCodiHandlers(): void {
       permission: 'config.view'
     },
     (params) => resolveCodiService().saveConfig(params)
+  )
+
+  registerModularIpcHandler<{ tenantId?: string }>(
+    {
+      channel: IPC_CHANNELS.codi.testConnection,
+      permission: 'config.view'
+    },
+    (params) => resolveCodiService().testConnection(resolveTenantId(params?.tenantId))
   )
 }

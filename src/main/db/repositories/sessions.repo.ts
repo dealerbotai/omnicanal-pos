@@ -1,4 +1,8 @@
 import { v4 as uuidv4 } from 'uuid'
+import type {
+  PosCashSessionDetail,
+  PosCashSessionRow
+} from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100
@@ -12,26 +16,38 @@ const BASE_SELECT = `SELECT s.id, s.warehouse_id as warehouseId, w.code as wareh
  FROM pos_sessions s
  JOIN warehouses w ON w.id = s.warehouse_id`
 
-export function listSessions(params: { tenantId: string; warehouseId?: string; limit?: number }) {
+export function listSessions(params: {
+  tenantId: string
+  warehouseId?: string
+  limit?: number
+}): PosCashSessionRow[] {
   const db = getDb()
   const limit = Math.min(Math.max(params.limit ?? 30, 1), 200)
   if (params.warehouseId) {
     return db
       .prepare(`${BASE_SELECT} WHERE s.tenant_id=? AND s.warehouse_id=? ORDER BY s.opened_at DESC LIMIT ?`)
-      .all(params.tenantId, params.warehouseId, limit)
+      .all(params.tenantId, params.warehouseId, limit) as PosCashSessionRow[]
   }
-  return db.prepare(`${BASE_SELECT} WHERE s.tenant_id=? ORDER BY s.opened_at DESC LIMIT ?`).all(params.tenantId, limit)
+  return db
+    .prepare(`${BASE_SELECT} WHERE s.tenant_id=? ORDER BY s.opened_at DESC LIMIT ?`)
+    .all(params.tenantId, limit) as PosCashSessionRow[]
 }
 
-export function getOpenSession(params: { tenantId: string; warehouseId: string }) {
+export function getOpenSession(params: {
+  tenantId: string
+  warehouseId: string
+}): PosCashSessionRow | null {
   const db = getDb()
   const row = db
     .prepare(`${BASE_SELECT} WHERE s.tenant_id=? AND s.warehouse_id=? AND s.status='open' ORDER BY s.opened_at DESC LIMIT 1`)
     .get(params.tenantId, params.warehouseId)
-  return (row as any) || null
+  return (row as PosCashSessionRow | undefined) || null
 }
 
-export function getSessionDetail(params: { tenantId: string; id: string }) {
+export function getSessionDetail(params: {
+  tenantId: string
+  id: string
+}): PosCashSessionDetail | null {
   const db = getDb()
   const session = db.prepare(`${BASE_SELECT} WHERE s.tenant_id=? AND s.id=?`).get(params.tenantId, params.id) as any
   if (!session) return null
@@ -72,7 +88,7 @@ export function openSession(params: {
      VALUES (?,?,?,?, 'open', ?, datetime('now','utc'), datetime('now','utc'), datetime('now','utc'))`
   ).run(id, params.tenantId, params.warehouseId, cashier, round2(params.openingFloat))
 
-  return getSessionDetail({ tenantId: params.tenantId, id })
+  return getSessionDetail({ tenantId: params.tenantId, id })!
 }
 
 export function closeSession(params: { tenantId: string; id: string; countedCash: number; notes?: string | null }) {
@@ -165,5 +181,5 @@ export function closeSession(params: { tenantId: string; id: string; countedCash
   })
 
   run()
-  return getSessionDetail({ tenantId: params.tenantId, id: params.id })
+  return getSessionDetail({ tenantId: params.tenantId, id: params.id })!
 }

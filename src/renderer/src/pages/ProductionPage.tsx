@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -13,14 +13,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   ClipboardList,
   Edit3,
   ExternalLink,
   Factory,
   FileSpreadsheet,
-  FileText,
   FolderKanban,
   Layers,
   PackageCheck,
@@ -29,38 +26,52 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  RotateCcw,
-  RotateCw,
   Save,
   Scissors,
   Search,
   Settings,
   ShieldAlert,
   ShoppingCart,
-  Sliders,
   Sparkles,
   Tag,
   Trash2,
   Truck,
   UserPlus,
-  Users,
   X
 } from 'lucide-react'
 import { TENANT_ID, errMessage, fmtDate, money, round2 } from '../lib/helpers'
 import { useAuth } from '../app/AuthProvider'
-import {
-  SIZES_HALF_STEPS_10_TO_32,
-  formatShoeSize
-} from '../components/purchases/PurchaseOrderPrintSheet'
+import { formatShoeSize } from '../components/purchases/PurchaseOrderPrintSheet'
 import { ProductionCardPrintSheet } from '../components/production/ProductionCardPrintSheet'
 import { WeeklySchedulePrintSheet } from '../components/production/WeeklySchedulePrintSheet'
-import { ProductionAnalyticsTab } from '../components/production/ProductionAnalyticsTab'
 import { MaterialDispatchModal } from '../components/production/MaterialDispatchModal'
 import { MaterialDispatchPrintModal } from '../components/production/MaterialDispatchPrintModal'
-import { SupplierInvoicesSubTab } from '../components/production/SupplierInvoicesSubTab'
-import { DepartmentProgressSubTab } from '../components/production/DepartmentProgressSubTab'
-import { PiochasSubTab } from '../components/production/PiochasSubTab'
-import { PieceworkTab } from '../components/hr/PieceworkTab'
+
+const ProductionAnalyticsTab = lazy(() =>
+  import('../components/production/ProductionAnalyticsTab').then((m) => ({
+    default: m.ProductionAnalyticsTab
+  }))
+)
+const SupplierInvoicesSubTab = lazy(() =>
+  import('../components/production/SupplierInvoicesSubTab').then((m) => ({
+    default: m.SupplierInvoicesSubTab
+  }))
+)
+const DepartmentProgressSubTab = lazy(() =>
+  import('../components/production/DepartmentProgressSubTab').then((m) => ({
+    default: m.DepartmentProgressSubTab
+  }))
+)
+const PiochasSubTab = lazy(() =>
+  import('../components/production/PiochasSubTab').then((m) => ({
+    default: m.PiochasSubTab
+  }))
+)
+const PieceworkTab = lazy(() =>
+  import('../components/hr/PieceworkTab').then((m) => ({
+    default: m.PieceworkTab
+  }))
+)
 import { ShoeLabel, ShoeLabelData } from '../components/labels/ShoeLabel'
 import { LabelRenderer, LabelDataRecord } from '../components/labels/LabelRenderer'
 import { LabelElement, LabelTemplateRecord } from '@shared/types/labels.types'
@@ -80,7 +91,6 @@ import {
 } from '../components/ui'
 import {
   PRODUCTION_MATERIAL_CATEGORIES,
-  generateHalfSizes,
   getDynamicSizesFromItems,
   parsePartialities
 } from '@shared/domain/production'
@@ -109,29 +119,6 @@ export { parsePartialities }
 type MainTab = 'orders' | 'programming' | 'cards' | 'materials_warehouse' | 'invoices' | 'destajos' | 'progress' | 'piochas' | 'analytics'
 type MaterialsSubTab = 'alerts_mrp' | 'inventory' | 'purchases' | 'suppliers' | 'dispatches' | 'invoices'
 type SizeBandKey = '12_17' | '18_21' | '22_29' | '12_26' | 'all'
-
-const SIZE_BANDS: Record<SizeBandKey, { label: string; sizes: string[] }> = {
-  '12_17': {
-    label: 'Infantil (12 al 17½ · Medios Ptos)',
-    sizes: generateHalfSizes(12, 17.5)
-  },
-  '18_21': {
-    label: 'Joven (18 al 21½ · Medios Ptos)',
-    sizes: generateHalfSizes(18, 21.5)
-  },
-  '12_26': {
-    label: 'Estándar Planta (12 al 26½ · Medios Ptos)',
-    sizes: generateHalfSizes(12, 26.5)
-  },
-  '22_29': {
-    label: 'Dama / Caballero (22 al 29½ · Medios Ptos)',
-    sizes: generateHalfSizes(22, 29.5)
-  },
-  all: {
-    label: 'Corrida Completa (10 al 32 · Medios Ptos)',
-    sizes: SIZES_HALF_STEPS_10_TO_32
-  }
-}
 
 const ORDER_STATUS_META: Record<
   ProductionOrderStatus,
@@ -408,7 +395,7 @@ function StatusPill({ className, children }: { className: string; children: Reac
 export function ProductionPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { can, user, session } = useAuth()
+  const { can, session } = useAuth()
   const canManage = can('production.manage')
 
   const initialTab = (searchParams.get('tab') as MainTab) || 'orders'
@@ -1122,18 +1109,6 @@ export function ProductionPage() {
     }
   }
 
-  async function handleSelectOrder(orderId: string) {
-    try {
-      const det = await window.posApi.production.orderGetById({
-        tenantId: TENANT_ID,
-        id: orderId
-      })
-      setSelectedOrderDetail(det)
-    } catch (e) {
-      setError(errMessage(e))
-    }
-  }
-
   function calcDraftLineStats(line: OrderDraftLine) {
     const lotes = Math.max(1, Number(line.lotesCount) || 1)
     let pairsPerLote = 0
@@ -1163,11 +1138,6 @@ export function ProductionPage() {
   const captureFormSizes = useMemo(() => {
     return getDynamicSizesFromItems(orderForm.lines)
   }, [orderForm.lines])
-
-  // Columnas de tallas dinámicas desde el punto más chico al más grande del pedido seleccionado
-  const orderDetailSizes = useMemo(() => {
-    return getDynamicSizesFromItems(selectedOrderDetail?.items || [])
-  }, [selectedOrderDetail?.items])
 
   // Columnas de tallas dinámicas para la modal de programación del pedido
   const programSizes = useMemo(() => {
@@ -1401,44 +1371,6 @@ export function ProductionPage() {
     } finally {
       setSavingQuickCustomer(false)
     }
-  }
-
-  function loadOrderIntoExcelCapture(ord: ProductionOrderDetail) {
-    setOrderForm({
-      id: ord.id,
-      orderFolio: ord.orderFolio,
-      customerId: ord.customerId || '',
-      customerName: ord.customerName,
-      customerCity: ord.customerCity || 'León, Gto.',
-      customerPhone: ord.customerPhone || '',
-      scheduleId: ord.scheduleId || '',
-      priority: ord.priority,
-      promisedDate: ord.promisedDate ? ord.promisedDate.slice(0, 10) : '',
-      notes: ord.notes || '',
-      lines: ord.items.map((it) => {
-        const tallasStr: Record<string, string> = {}
-        for (const [k, v] of Object.entries(it.tallas || {})) {
-          if (Number(v) > 0) tallasStr[k] = String(v)
-        }
-        return {
-          key: it.id || Math.random().toString(36).slice(2, 9),
-          marca: it.marca,
-          modelo: it.modelo,
-          estilo: it.estilo,
-          color: it.color,
-          materialCorte: it.materialCorte,
-          materialForro: it.materialForro,
-          materialSuela: it.materialSuela,
-          horma: it.horma || 'Estándar',
-          corrida: it.corrida,
-          lotesCount: String(it.lotesCount),
-          tallas: tallasStr,
-          unitPrice: String(it.unitPrice || 75)
-        }
-      })
-    })
-    setActiveTab('orders')
-    setShowExcelOrderCapture(true)
   }
 
   async function handleSaveOrder() {
@@ -1909,23 +1841,6 @@ export function ProductionPage() {
   } = useTableGrouping(orders, ORDER_GROUP_OPTIONS, (order) => order.totalPairs || 0)
 
   const visibleOrderColumnCount = Math.max(1, ordersColMgr.visibleColumns.length)
-
-  // Semana actual de planta para la pestaña de Tarjetas (en progreso o seleccionada)
-  const currentCardSchedule = useMemo(() => {
-    return (
-      schedules.find((s) => s.status === 'in_progress') ||
-      schedules.find((s) => s.id === selectedScheduleId) ||
-      schedules[0] ||
-      null
-    )
-  }, [schedules, selectedScheduleId])
-
-  // Opciones de semanas para Tarjetas: la semana actual SIEMPRE es la primera opción, sin "todas las semanas"
-  const cardScheduleOptions = useMemo(() => {
-    if (!currentCardSchedule) return schedules
-    const others = schedules.filter((s) => s.id !== currentCardSchedule.id)
-    return [currentCardSchedule, ...others]
-  }, [schedules, currentCardSchedule])
 
   function handleOpenCardLabelsModal(cardsToPrint: ProductionCardRow[]) {
     if (!cardsToPrint || cardsToPrint.length === 0) return
@@ -5688,7 +5603,9 @@ export function ProductionPage() {
            ===================================================================== */}
         {activeTab === 'invoices' && (
           <div className="pt-2">
-            <SupplierInvoicesSubTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            <Suspense fallback={<div className="p-6 text-xs text-ink-muted">Cargando facturas...</div>}>
+              <SupplierInvoicesSubTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            </Suspense>
           </div>
         )}
 
@@ -5697,7 +5614,9 @@ export function ProductionPage() {
            ===================================================================== */}
         {activeTab === 'destajos' && (
           <div className="pt-2">
-            <PieceworkTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            <Suspense fallback={<div className="p-6 text-xs text-ink-muted">Cargando destajos...</div>}>
+              <PieceworkTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            </Suspense>
           </div>
         )}
 
@@ -5706,7 +5625,9 @@ export function ProductionPage() {
            ===================================================================== */}
         {activeTab === 'progress' && (
           <div className="pt-2">
-            <DepartmentProgressSubTab tenantId={session?.tenantId || TENANT_ID} />
+            <Suspense fallback={<div className="p-6 text-xs text-ink-muted">Cargando avance...</div>}>
+              <DepartmentProgressSubTab tenantId={session?.tenantId || TENANT_ID} />
+            </Suspense>
           </div>
         )}
 
@@ -5715,7 +5636,9 @@ export function ProductionPage() {
            ===================================================================== */}
         {activeTab === 'piochas' && (
           <div className="pt-2">
-            <PiochasSubTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            <Suspense fallback={<div className="p-6 text-xs text-ink-muted">Cargando calidad...</div>}>
+              <PiochasSubTab tenantId={session?.tenantId || TENANT_ID} canManage={canManage} />
+            </Suspense>
           </div>
         )}
 
@@ -5723,7 +5646,9 @@ export function ProductionPage() {
             PESTAÑA 7: ANALÍTICA GLOBAL DE PRODUCCIÓN (VOLÚMENES SIN PRECIOS)
            ===================================================================== */}
         {activeTab === 'analytics' && (
-          <ProductionAnalyticsTab tenantId={session?.tenantId || TENANT_ID} />
+          <Suspense fallback={<div className="p-6 text-xs text-ink-muted">Cargando analítica...</div>}>
+            <ProductionAnalyticsTab tenantId={session?.tenantId || TENANT_ID} />
+          </Suspense>
         )}
 
         {/* BARRA DE ESTADO INFERIOR ESTILO WINFORMS (STATUSSTRIP) */}
@@ -7835,7 +7760,7 @@ export function ProductionPage() {
         onClose={() => setMatDispatchModalOpen(false)}
         materials={materials}
         schedules={schedules}
-        currentUserName={user?.displayName || user?.username || 'Mario - Sistemas'}
+        currentUserName={session?.displayName || session?.username || 'Operador'}
         tenantId={TENANT_ID}
         onSuccess={(created) => {
           setNotice(
@@ -8053,13 +7978,13 @@ export function ProductionPage() {
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Semana Activa:</span>
               <span className="font-mono font-semibold text-slate-200">
-                {selectedScheduleDetail?.schedule?.weekCode || 'Sin seleccionar'}
+                {selectedScheduleDetail?.weekCode || 'Sin seleccionar'}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-slate-500">Pares Programados:</span>
               <span className="font-mono text-slate-300">
-                {selectedScheduleDetail?.schedule?.scheduledPairs || 0} / {selectedScheduleDetail?.schedule?.capacityPairs || 0}
+                {selectedScheduleDetail?.scheduledPairs || 0} / {selectedScheduleDetail?.capacityPairs || 0}
               </span>
             </div>
           </div>

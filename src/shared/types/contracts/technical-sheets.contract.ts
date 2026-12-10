@@ -11,15 +11,39 @@ export interface TechnicalSheetPartPhotos {
   other?: string[]
 }
 
+export interface TechnicalSheetCorteDetailItem {
+  proveedor?: string
+  comentarios?: string
+}
+
 export interface TechnicalSheetSpecifications {
+  muestras?: {
+    marca?: string
+    talla?: string
+    moldura?: string
+    construccion?: string
+    corrida?: string
+    scallop?: string
+  }
+  corte_detalle?: Record<string, TechnicalSheetCorteDetailItem>
   corte?: {
     cintilla?: string
     carnuza_chinela?: string
     forro?: string
+    forro_tubos?: string
+    forro_talon?: string
+    aplicacion?: string
+    cubre_cierre?: string
+    forro_cubre_espinazo?: string
+    corbata?: string
+    forro_plantilla?: string
+    relleno_planta?: string
+    foleado?: string
     piel_corte_1?: string
     piel_corte_2?: string
     piel_corte_3?: string
     piel_corte_4?: string
+    piel_fondo?: string
     entretela_tubo?: string
     entretela_chinela?: string
     entretela_talon?: string
@@ -36,6 +60,7 @@ export interface TechnicalSheetSpecifications {
     bordado_calzador?: string
     bordado_oreja?: string
     bordado_logo?: string
+    laser_tubo?: string
     hilo_bordado_tubo?: string
     hilo_bordado_chinela?: string
     hilo_bordado_calzador?: string
@@ -43,6 +68,10 @@ export interface TechnicalSheetSpecifications {
     hilo_logo?: string
     hilo_armado?: string
     hilo_sobrecostura?: string
+    armado_forro?: string
+    etiqueta_textil_der?: string
+    etiqueta_textil_izq?: string
+    refuerzo?: string
   }
   accesorios?: {
     vivo?: string
@@ -71,6 +100,11 @@ export interface TechnicalSheetSpecifications {
     acabado?: string
     cierre?: string
     cantos?: string
+    relleno_welt?: string
+    cubre_espinazo?: string
+    punta?: string
+    mesa_cerco?: string
+    mesa_tacon?: string
   }
   empaque?: {
     plantilla?: string
@@ -81,10 +115,15 @@ export interface TechnicalSheetSpecifications {
     soporte?: string
     asadera?: string
     papel_relleno?: string
+    relleno_chinela?: string
+    separador_caja?: string
+    papel_envolver?: string
+    adicionales?: string
     colgante?: string
   }
   otros?: {
     grabado_suela?: string
+    serigrafia_tubo_delantero?: string
     barranca?: string
     notas?: string
   }
@@ -213,6 +252,21 @@ export interface ExplodeTechnicalSheetParams {
   pairsCount: number
 }
 
+export interface ParsedWorkbookSheet {
+  sheetName: string
+  /** Contenido de la hoja en TSV (misma entrada que el portapapeles). */
+  text: string
+  /** Imágenes incrustadas en la hoja (data URL). `finished` = referencia principal. */
+  images: { finished?: string; other: string[] }
+}
+
+export interface ParseTechnicalSheetsWorkbookResult {
+  ok: boolean
+  fileName: string
+  sheets: ParsedWorkbookSheet[]
+  error?: string
+}
+
 export interface TechnicalSheetsApiContract {
   list: (params: { tenantId: string; search?: string }) => Promise<TechnicalSheetRow[]>
   getById: (params: { tenantId: string; id: string }) => Promise<TechnicalSheetRow | null>
@@ -220,4 +274,8 @@ export interface TechnicalSheetsApiContract {
   save: (input: SaveTechnicalSheetInput) => Promise<TechnicalSheetRow>
   delete: (params: { tenantId: string; id: string }) => Promise<{ success: boolean; id: string }>
   explode: (params: ExplodeTechnicalSheetParams) => Promise<MaterialExplosionReport>
+  parseWorkbook: (params: {
+    tenantId: string
+    filePath: string
+  }) => Promise<ParseTechnicalSheetsWorkbookResult>
 }

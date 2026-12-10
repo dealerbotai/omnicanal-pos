@@ -1,3 +1,4 @@
+import type { ReportsOverviewResult } from '../../../shared/types/contracts/channels-and-reports.contract'
 import { getDb } from '../client'
 
 type Range = { tenantId: string; warehouseId?: string; from?: string; to?: string }
@@ -20,7 +21,7 @@ function salesFilters(params: Range) {
   return { clause: where.join(' AND '), args }
 }
 
-export function reportsOverview(params: Range & { topLimit?: number }) {
+export function reportsOverview(params: Range & { topLimit?: number }): ReportsOverviewResult {
   const db = getDb()
   const topLimit = Math.min(Math.max(params.topLimit ?? 10, 1), 50)
   const { clause, args } = salesFilters(params)
@@ -205,16 +206,16 @@ export function reportsOverview(params: Range & { topLimit?: number }) {
       tax: salesTotals?.tax ?? 0,
       total: salesTotals?.total ?? 0,
       ticketAvg,
-      byDay: salesByDay,
-      byPayment: salesByPayment,
-      byWarehouse: salesByWarehouse
+      byDay: salesByDay as ReportsOverviewResult['sales']['byDay'],
+      byPayment: salesByPayment as ReportsOverviewResult['sales']['byPayment'],
+      byWarehouse: salesByWarehouse as ReportsOverviewResult['sales']['byWarehouse']
     },
     purchases: {
       orders: purchaseTotals?.orders ?? 0,
       receivedTotal: purchaseTotals?.receivedTotal ?? 0,
       pendingTotal: purchaseTotals?.pendingTotal ?? 0,
-      bySupplier: purchasesBySupplier,
-      byStatus: purchasesByStatus
+      bySupplier: purchasesBySupplier as ReportsOverviewResult['purchases']['bySupplier'],
+      byStatus: purchasesByStatus as ReportsOverviewResult['purchases']['byStatus']
     },
     inventory: {
       skus: inventoryTotals?.skus ?? 0,
@@ -222,12 +223,12 @@ export function reportsOverview(params: Range & { topLimit?: number }) {
       costValue: inventoryTotals?.costValue ?? 0,
       retailValue: inventoryTotals?.retailValue ?? 0,
       margin: Math.round(((inventoryTotals?.retailValue ?? 0) - (inventoryTotals?.costValue ?? 0)) * 100) / 100,
-      byWarehouse: inventoryByWarehouse,
-      lowStock,
+      byWarehouse: inventoryByWarehouse as ReportsOverviewResult['inventory']['byWarehouse'],
+      lowStock: lowStock as ReportsOverviewResult['inventory']['lowStock'],
       outOfStock: outOfStock?.c ?? 0
     },
-    topProducts,
-    topCustomers,
+    topProducts: topProducts as ReportsOverviewResult['topProducts'],
+    topCustomers: topCustomers as ReportsOverviewResult['topCustomers'],
     counts: {
       customers: customers?.total ?? 0,
       customersActive: customers?.active ?? 0,

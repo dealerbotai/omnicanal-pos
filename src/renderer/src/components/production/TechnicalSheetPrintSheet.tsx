@@ -10,6 +10,7 @@ import type {
   MaterialExplosionReport
 } from '@shared/types/pos-api'
 import { money } from '../../lib/helpers'
+import { SampleIdentificationCards, buildSampleCardSummary } from './TechnicalSheetMuestrasPrintSheet'
 
 type TechnicalSheetPrintSheetProps = {
   company: CompanyDynamicConfig | null
@@ -350,6 +351,18 @@ export function TechnicalSheetPrintSheet({
     { label: 'TALÓN', src: photos.talon },
     { label: 'SUELA', src: photos.suela }
   ].filter((photo) => Boolean(photo.src))
+
+  const sampleCardData = useMemo(
+    () =>
+      buildSampleCardSummary({
+        modelName,
+        designId,
+        lastCode,
+        colorName,
+        specs
+      }),
+    [modelName, designId, lastCode, colorName, specs]
+  )
 
   const printStyles = `
     .tsf-overlay { font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
@@ -858,6 +871,7 @@ export function TechnicalSheetPrintSheet({
             </table>
 
             <SectionTitle>VISTAS DEL PRODUCTO</SectionTitle>
+            <SampleIdentificationCards company={company} data={sampleCardData} compact />
             {photoList.length > 0 ? (
               <div className="tsf-photos">
                 {photoList.map((photo) => (
@@ -867,11 +881,7 @@ export function TechnicalSheetPrintSheet({
                   </div>
                 ))}
               </div>
-            ) : (
-              <div className="tsf-note" style={{ textAlign: 'center' }}>
-                Sin fotografías registradas en la ficha
-              </div>
-            )}
+            ) : null}
 
             <SectionTitle>DETALLES DE ADORNO Y CONSTRUCCIÓN</SectionTitle>
             <div className="tsf-features">

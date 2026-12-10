@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Plus,
   Save,
   Printer,
   Camera,
+  ClipboardPaste,
   Layers,
   Trash2,
   DollarSign,
@@ -18,17 +19,19 @@ import {
   ChevronLast,
   Search,
   Scissors,
-  Receipt
+  Receipt,
+  Copy,
+  FileSpreadsheet,
+  X
 } from 'lucide-react'
 import { TENANT_ID, errMessage, money } from '../lib/helpers'
+import { optimizeDataUrlToWebP, optimizeImageToWebP } from '../lib/image-optimizer'
 import { useAuth } from '../app/AuthProvider'
 import { TechnicalSheetPrintSheet } from '../components/production/TechnicalSheetPrintSheet'
 import { TechnicalSheetMuestrasPrintSheet } from '../components/production/TechnicalSheetMuestrasPrintSheet'
 import {
   Alert,
   Button,
-  Card,
-  CardHeader,
   Input,
   Label,
   Modal,
@@ -45,7 +48,23 @@ import {
   calculateMaterialExplosion,
   calculateTechnicalSheetCosting,
   createEmptyTechnicalSheetSpecs,
-  mergeTechnicalSheetSpecs
+  mergeTechnicalSheetSpecs,
+  parseTechnicalSheetClipboard,
+  buildTemplateClipboardText,
+  getTemplateValue,
+  mergeSpecsPatch,
+  templateDetailKey,
+  TEMPLATE_HEADER_ROWS,
+  TEMPLATE_CORTE_ROWS,
+  TEMPLATE_PESPUNTE_ROWS,
+  TEMPLATE_BORDADO_ROWS,
+  TEMPLATE_MONTADO_ROWS,
+  TEMPLATE_ADORNO_ROWS,
+  TEMPLATE_NOTES_ROWS,
+  TEMPLATE_EXTRA_ROWS,
+  type TemplateRow,
+  type TemplateSheetData,
+  type ParsedTechnicalSheetClipboard
 } from '@shared/domain/technical-sheets'
 import type {
   ExplodedMaterialItem,
@@ -66,68 +85,145 @@ import type {
 const STAGES: readonly string[] = TECHNICAL_SHEET_STAGES
 const defaultSpecs: TechnicalSheetSpecifications = DEFAULT_TECHNICAL_SHEET_SPECS
 
-type FirstTabFieldGroup = 'corte' | 'bordados' | 'accesorios' | 'suela_estructura' | 'empaque' | 'color'
+type PhotoSlotKey = 'finished' | 'tubo' | 'chinela' | 'talon' | 'suela'
 
-const FIRST_TAB_FIELDS: { group: FirstTabFieldGroup; key: string; label: string }[] = [
-  { group: 'corte', key: 'cintilla', label: 'CINTILLA' },
-  { group: 'corte', key: 'carnuza_chinela', label: 'CARNAZA (CHINELA)' },
-  { group: 'corte', key: 'forro', label: 'FORRO' },
-  { group: 'corte', key: 'piel_corte_1', label: 'PIEL-CORTE 1' },
-  { group: 'corte', key: 'piel_corte_3', label: 'PIEL-CORTE 3' },
-  { group: 'corte', key: 'entretela_tubo', label: 'ENTRETELA TUBO' },
-  { group: 'corte', key: 'rebajado_tubo', label: 'REBAJADO TUBO' },
-  { group: 'bordados', key: 'bordado_tubo', label: 'BORDADO TUBO' },
-  { group: 'bordados', key: 'bordado_chinela', label: 'BORDADO CHINELA' },
-  { group: 'bordados', key: 'bordado_calzador', label: 'BORDADO CALZADOR' },
-  { group: 'bordados', key: 'bordado_oreja', label: 'BORDADO OREJA' },
-  { group: 'bordados', key: 'bordado_logo', label: 'BORDADO LOGO' },
-  { group: 'bordados', key: 'hilo_armado', label: 'HILO DE ARMADO' },
-  { group: 'accesorios', key: 'vivo', label: 'VIVO' },
-  { group: 'accesorios', key: 'estoperol', label: 'ESTOPEROL' },
-  { group: 'accesorios', key: 'acc_1', label: 'ACC 1' },
-  { group: 'accesorios', key: 'acc_2', label: 'ACC 2' },
-  { group: 'suela_estructura', key: 'puntera', label: 'PUNTERA' },
-  { group: 'suela_estructura', key: 'contrafuerte', label: 'CONTRAFUERTE' },
-  { group: 'suela_estructura', key: 'suela', label: 'SUELA' },
-  { group: 'suela_estructura', key: 'cerco', label: 'CERCO' },
-  { group: 'suela_estructura', key: 'landis', label: 'LANDIS' },
-  { group: 'suela_estructura', key: 'firme', label: 'FIRME' },
-  { group: 'suela_estructura', key: 'stein', label: 'STEIN' },
-  { group: 'suela_estructura', key: 'cierre', label: 'CIERRE' },
-  { group: 'empaque', key: 'plantilla', label: 'PLANTILLA' },
-  { group: 'empaque', key: 'caja', label: 'CAJA' },
-  { group: 'empaque', key: 'bolsa', label: 'BOLSA' },
-  { group: 'empaque', key: 'asadera', label: 'ASADERA' },
-  { group: 'empaque', key: 'colgante', label: 'COLGANTE' },
-  { group: 'color', key: 'colorName', label: 'COLOR/NOMBRE' },
-  { group: 'corte', key: 'entretela_c_seg', label: 'ENTRETELA °C /Seg' },
-  { group: 'corte', key: 'piel_corte_2', label: 'PIEL-CORTE 2' },
-  { group: 'corte', key: 'piel_corte_4', label: 'PIEL-CORTE 4' },
-  { group: 'corte', key: 'pellon', label: 'Pellon' },
-  { group: 'corte', key: 'empalme', label: 'Empalme' },
-  { group: 'bordados', key: 'hilo_bordado_tubo', label: 'HILO DE BORDADO TUBO' },
-  { group: 'bordados', key: 'hilo_bordado_chinela', label: 'HILO DE BORDADO CHINELA' },
-  { group: 'bordados', key: 'hilo_bordado_calzador', label: 'HILO DE BORDADO CALZADOR' },
-  { group: 'bordados', key: 'hilo_bordado_oreja', label: 'HILO DE BORDADO OREJA' },
-  { group: 'bordados', key: 'hilo_logo', label: 'HILO DE LOGO' },
-  { group: 'bordados', key: 'hilo_sobrecostura', label: 'HILO DE SOBRECOSTURA' },
-  { group: 'accesorios', key: 'ribete', label: 'RIBETE' },
-  { group: 'accesorios', key: 'herraje', label: 'HERRAJE' },
-  { group: 'accesorios', key: 'acc_3', label: 'ACC3' },
-  { group: 'accesorios', key: 'acc_4', label: 'ACC 4' },
-  { group: 'suela_estructura', key: 'planta', label: 'PLANTA' },
-  { group: 'suela_estructura', key: 'casco', label: 'CASCO' },
-  { group: 'suela_estructura', key: 'cambrellon', label: 'CAMBRELLON' },
-  { group: 'suela_estructura', key: 'herradura', label: 'HERRADURA' },
-  { group: 'suela_estructura', key: 'espinazo', label: 'ESPINAZO' },
-  { group: 'suela_estructura', key: 'tacon', label: 'TACON' },
-  { group: 'suela_estructura', key: 'acabado', label: 'ACABADO' },
-  { group: 'suela_estructura', key: 'cantos', label: 'CANTOS' },
-  { group: 'empaque', key: 'transfer', label: 'TRANSFER' },
-  { group: 'empaque', key: 'serigrafia', label: 'SERÍGRAFÍA' },
-  { group: 'empaque', key: 'soporte', label: 'SOPORTE' },
-  { group: 'empaque', key: 'papel_relleno', label: 'PAPEL RELLENO' }
+const PHOTO_SLOTS: {
+  key: PhotoSlotKey
+  label: string
+  primary?: boolean
+  emptyText: string
+  uploadLabel: string
+}[] = [
+  {
+    key: 'finished',
+    label: '★ Producto Terminado',
+    primary: true,
+    emptyText: 'Sin imagen',
+    uploadLabel: 'Cargar Foto'
+  },
+  { key: 'tubo', label: 'Tubo', emptyText: 'Sin foto', uploadLabel: 'Subir' },
+  { key: 'chinela', label: 'Chinela', emptyText: 'Sin foto', uploadLabel: 'Subir' },
+  { key: 'talon', label: 'Talón', emptyText: 'Sin foto', uploadLabel: 'Subir' },
+  { key: 'suela', label: 'Suela', emptyText: 'Sin foto', uploadLabel: 'Subir' }
 ]
+
+type SpecsSegmentTab =
+  | 'muestra'
+  | 'corte'
+  | 'pespunte_bordado'
+  | 'montado'
+  | 'adorno'
+  | 'notas_otros'
+
+type BomSegmentTab = 'materiales' | 'mano_obra' | 'indirectos'
+
+function TemplateBlockTable({
+  title,
+  rows,
+  withDetail,
+  columns = 1,
+  specs,
+  getValue,
+  setValue,
+  onDetailChange
+}: {
+  title: string
+  rows: TemplateRow[]
+  withDetail?: boolean
+  columns?: 1 | 2
+  specs?: TechnicalSheetSpecifications
+  getValue: (ref: string) => string
+  setValue: (ref: string, value: string) => void
+  onDetailChange?: (detailKey: string, prop: 'proveedor' | 'comentarios', value: string) => void
+}) {
+  const inputClass =
+    'w-full h-6 text-[11px] px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-400'
+  const useTwoCols = columns === 2 && !withDetail && rows.length > 1
+  const chunks = useTwoCols
+    ? [rows.slice(0, Math.ceil(rows.length / 2)), rows.slice(Math.ceil(rows.length / 2))]
+    : [rows]
+
+  const renderTable = (chunk: TemplateRow[], chunkIdx: number) => (
+    <table key={`tbl-${chunkIdx}`} className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr className="bg-orange-50/70 dark:bg-orange-950/20 text-[10px] uppercase text-slate-500 dark:text-slate-400">
+          <th className="text-left font-semibold px-2 py-1 w-[38%]">Componente</th>
+          <th className="text-left font-semibold px-2 py-1">Descripción</th>
+          {withDetail ? (
+            <>
+              <th className="text-left font-semibold px-2 py-1 w-[20%]">Proveedor</th>
+              <th className="text-left font-semibold px-2 py-1 w-[20%]">Comentarios</th>
+            </>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {chunk.map((row) => {
+          const detail =
+            withDetail && row.detail ? specs?.corte_detalle?.[templateDetailKey(row.ref)] : undefined
+          return (
+            <tr key={row.ref} className="border-t border-slate-200/70 dark:border-slate-800">
+              <td className="px-2 py-0.5 font-semibold italic text-slate-700 dark:text-slate-300 align-middle">
+                {row.label}
+              </td>
+              <td className="px-1.5 py-0.5">
+                <input
+                  type="text"
+                  value={getValue(row.ref)}
+                  onChange={(e) => setValue(row.ref, e.target.value)}
+                  className={inputClass}
+                />
+              </td>
+              {withDetail ? (
+                <>
+                  <td className="px-1.5 py-0.5">
+                    {row.detail ? (
+                      <input
+                        type="text"
+                        value={detail?.proveedor || ''}
+                        onChange={(e) =>
+                          onDetailChange?.(templateDetailKey(row.ref), 'proveedor', e.target.value)
+                        }
+                        className={inputClass}
+                      />
+                    ) : null}
+                  </td>
+                  <td className="px-1.5 py-0.5">
+                    {row.detail ? (
+                      <input
+                        type="text"
+                        value={detail?.comentarios || ''}
+                        onChange={(e) =>
+                          onDetailChange?.(templateDetailKey(row.ref), 'comentarios', e.target.value)
+                        }
+                        className={inputClass}
+                      />
+                    ) : null}
+                  </td>
+                </>
+              ) : null}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+
+  return (
+    <div className="rounded-lg border border-orange-200 dark:border-orange-900/50 overflow-hidden">
+      <div className="px-3 py-1 bg-orange-100 dark:bg-orange-950/40 text-[11px] font-black italic text-orange-900 dark:text-orange-200 tracking-wide text-center">
+        {title}
+      </div>
+      {useTwoCols ? (
+        <div className="grid grid-cols-1 xl:grid-cols-2 xl:divide-x divide-slate-200 dark:divide-slate-800 items-start">
+          {chunks.map((chunk, idx) => renderTable(chunk, idx))}
+        </div>
+      ) : (
+        renderTable(chunks[0], 0)
+      )}
+    </div>
+  )
+}
 
 export function TechnicalSheetsPage() {
   const [searchParams] = useSearchParams()
@@ -135,13 +231,19 @@ export function TechnicalSheetsPage() {
   const tenantId = session?.tenantId || TENANT_ID
 
   const [activeTab, setActiveTab] = useState<'specs' | 'bom' | 'explosion'>('specs')
+  const [activeSpecsSegment, setActiveSpecsSegment] = useState<SpecsSegmentTab>('muestra')
+  const [activeBomSegment, setActiveBomSegment] = useState<BomSegmentTab>('materiales')
   const [saving, setSaving] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   // Sheets and catalog list
   const [sheetsList, setSheetsList] = useState<TechnicalSheetRow[]>([])
   const [registeredProducts, setRegisteredProducts] = useState<any[]>([])
+  const latestSelectedSheetRef = useRef<string | null>(null)
+  const registeredProductsRef = useRef<any[]>([])
+  registeredProductsRef.current = registeredProducts
   const [materialsCatalog, setMaterialsCatalog] = useState<ProductionMaterialRow[]>([])
   const [pieceworkCatalog, setPieceworkCatalog] = useState<ProductionPieceworkRateRow[]>([])
   const [companyConfig, setCompanyConfig] = useState<any>(null)
@@ -164,6 +266,7 @@ export function TechnicalSheetsPage() {
 
   // Photos
   const [photos, setPhotos] = useState<TechnicalSheetPartPhotos>({})
+  const [activePhotoSlot, setActivePhotoSlot] = useState<PhotoSlotKey>('finished')
 
   // Specs
   const [specs, setSpecs] = useState<TechnicalSheetSpecifications>(defaultSpecs)
@@ -360,14 +463,16 @@ export function TechnicalSheetsPage() {
     try {
       const [sheets, prods, mats, rates, config] = await Promise.all([
         window.posApi.technicalSheets.list({ tenantId }),
-        window.posApi.products.list({ tenantId, limit: 1000 }).catch(() => ({ rows: [] })),
+        window.posApi.products.list({ tenantId, limit: 1000 }).catch(() => []),
         window.posApi.production.materialsList({ tenantId }).catch(() => []),
         window.posApi.production.pieceworkRatesList({ tenantId }).catch(() => []),
         window.posApi.system.getCompanyConfig({ tenantId }).catch(() => null)
       ])
 
+      const nextProds = Array.isArray(prods) ? prods : []
+      registeredProductsRef.current = nextProds
       setSheetsList(sheets || [])
-      setRegisteredProducts(Array.isArray(prods) ? prods : (prods as any).rows || [])
+      setRegisteredProducts(nextProds)
       setMaterialsCatalog(mats || [])
       setPieceworkCatalog(rates || [])
       setCompanyConfig(config)
@@ -386,7 +491,7 @@ export function TechnicalSheetsPage() {
 
   function findRegisteredProduct(model: string) {
     const term = (model || '').trim().toLowerCase()
-    return registeredProducts.find(
+    return registeredProductsRef.current.find(
       (p) =>
         (p.modelCode && String(p.modelCode).trim().toLowerCase() === term) ||
         (p.name && String(p.name).trim().toLowerCase() === term) ||
@@ -395,6 +500,7 @@ export function TechnicalSheetsPage() {
   }
 
   const selectSheet = (sheet: TechnicalSheetRow) => {
+    latestSelectedSheetRef.current = sheet.id
     setCurrentSheetId(sheet.id)
     setModelName(sheet.modelName)
     setFolio(sheet.folio)
@@ -425,9 +531,33 @@ export function TechnicalSheetsPage() {
     setExplosionReport(null)
     setNotice(null)
     setError(null)
+
+    if (
+      sheet.id &&
+      Object.keys(sheet.photos || {}).length === 0 &&
+      Object.keys(sheet.specifications || {}).length === 0
+    ) {
+      void window.posApi.technicalSheets
+        .getById({ tenantId, id: sheet.id })
+        .then((full) => {
+          if (!full || latestSelectedSheetRef.current !== sheet.id) return
+          const prod = findRegisteredProduct(full.modelName)
+          setPhotos(
+            full.photos?.finished
+              ? full.photos
+              : {
+                  ...(full.photos || {}),
+                  ...(prod?.imageUrl ? { finished: prod.imageUrl } : {})
+                }
+          )
+          setSpecs(mergeTechnicalSheetSpecs(full.specifications))
+        })
+        .catch(() => {})
+    }
   }
 
   const initNewDraft = () => {
+    latestSelectedSheetRef.current = null
     setCurrentSheetId(null)
     setModelName('')
     setFolio(`FT-MDL-${String(sheetsList.length + 1).padStart(3, '0')}`)
@@ -453,6 +583,7 @@ export function TechnicalSheetsPage() {
   }
 
   const initDraftForModel = (model: string) => {
+    latestSelectedSheetRef.current = null
     // Find if registered product exists
     const prod = findRegisteredProduct(model)
 
@@ -549,16 +680,247 @@ export function TechnicalSheetsPage() {
     }
   }
 
-  // Handle Photo upload (Convert file to base64 data url)
-  const handlePhotoUpload = (slot: keyof TechnicalSheetPartPhotos, file: File) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string
-      if (dataUrl) {
-        setPhotos((prev) => ({ ...prev, [slot]: dataUrl }))
+  // Handle Photo upload (Optimize to WebP with FileReader fallback)
+  const handlePhotoUpload = async (slot: keyof TechnicalSheetPartPhotos, file: File | Blob) => {
+    try {
+      const res = await optimizeImageToWebP(file, 800, 0.82)
+      if (res.dataUrl) {
+        setPhotos((prev) => ({ ...prev, [slot]: res.dataUrl }))
+        return
+      }
+    } catch {
+      // Fallback to raw FileReader below
+    }
+
+    await new Promise<void>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const dataUrl = e.target?.result as string
+        if (dataUrl) {
+          setPhotos((prev) => ({ ...prev, [slot]: dataUrl }))
+        }
+        resolve()
+      }
+      reader.onerror = () => resolve()
+      reader.readAsDataURL(file)
+    })
+  }
+
+  const handlePhotoDataUrl = async (slot: keyof TechnicalSheetPartPhotos, sourceDataUrl: string) => {
+    try {
+      const res = await optimizeDataUrlToWebP(sourceDataUrl, 800, 0.82)
+      if (res.dataUrl) {
+        setPhotos((prev) => ({ ...prev, [slot]: res.dataUrl }))
+        return
+      }
+    } catch {
+      // Fallback to original dataUrl
+    }
+    setPhotos((prev) => ({ ...prev, [slot]: sourceDataUrl }))
+  }
+
+  const extractClipboardImageFile = (clipboardData?: DataTransfer | null): File | Blob | null => {
+    if (!clipboardData) return null
+    const items = clipboardData.items
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile()
+          if (blob) return blob
+        }
       }
     }
-    reader.readAsDataURL(file)
+    const files = clipboardData.files
+    if (files) {
+      for (let i = 0; i < files.length; i++) {
+        if (files[i].type.startsWith('image/')) {
+          return files[i]
+        }
+      }
+    }
+    return null
+  }
+
+  const getPhotoSlotLabel = (slot: PhotoSlotKey): string =>
+    PHOTO_SLOTS.find((s) => s.key === slot)?.label.replace(/^★\s*/, '') || slot
+
+  const handlePastePhotoFromClipboard = async (slot: PhotoSlotKey) => {
+    setActivePhotoSlot(slot)
+    try {
+      const nativeClip = await window.posApi?.system
+        ?.readClipboard?.({ includeImage: true, includeText: false })
+        .catch(() => null)
+      if (nativeClip?.imageDataUrl) {
+        await handlePhotoDataUrl(slot, nativeClip.imageDataUrl)
+        setError(null)
+        setNotice(`Imagen pegada desde el portapapeles en "${getPhotoSlotLabel(slot)}".`)
+        return
+      }
+
+      if (navigator.clipboard?.read) {
+        const clipItems = await navigator.clipboard.read()
+        for (const item of clipItems) {
+          const imgType = item.types.find((t) => t.startsWith('image/'))
+          if (imgType) {
+            const blob = await item.getType(imgType)
+            await handlePhotoUpload(slot, blob)
+            setError(null)
+            setNotice(`Imagen pegada desde el portapapeles en "${getPhotoSlotLabel(slot)}".`)
+            return
+          }
+        }
+      }
+
+      setError(
+        'No se encontró ninguna imagen en el portapapeles. Copia una imagen (Ctrl+C) e intenta de nuevo.'
+      )
+    } catch (err) {
+      setError(`No se pudo leer la imagen del portapapeles: ${errMessage(err)}`)
+    }
+  }
+
+  const handlePhotoCardPaste = async (slot: PhotoSlotKey, e: ClipboardEvent<HTMLDivElement>) => {
+    setActivePhotoSlot(slot)
+    const imgFile = extractClipboardImageFile(e.clipboardData)
+    if (imgFile) {
+      e.preventDefault()
+      e.stopPropagation()
+      await handlePhotoUpload(slot, imgFile)
+      setError(null)
+      setNotice(`Imagen pegada desde el portapapeles en "${getPhotoSlotLabel(slot)}".`)
+      return
+    }
+
+    const pastedText = e.clipboardData?.getData('text/plain') || ''
+    if (!pastedText.trim()) {
+      e.preventDefault()
+      e.stopPropagation()
+      await handlePastePhotoFromClipboard(slot)
+    }
+  }
+
+  const applyParsedClipboardToSheet = (parsed: ParsedTechnicalSheetClipboard) => {
+    const patch = parsed.specsPatch
+    if (patch && Object.keys(patch).length > 0) {
+      setSpecs((prev) => {
+        const mergedCorteDetalle: NonNullable<TechnicalSheetSpecifications['corte_detalle']> = {
+          ...(prev.corte_detalle || {})
+        }
+        if (patch.corte_detalle) {
+          for (const [k, v] of Object.entries(patch.corte_detalle)) {
+            mergedCorteDetalle[k] = {
+              ...(mergedCorteDetalle[k] || {}),
+              ...v
+            }
+          }
+        }
+        return {
+          ...prev,
+          muestras: patch.muestras
+            ? { ...(prev.muestras || {}), ...patch.muestras }
+            : prev.muestras,
+          corte_detalle: patch.corte_detalle ? mergedCorteDetalle : prev.corte_detalle,
+          corte: patch.corte ? { ...(prev.corte || {}), ...patch.corte } : prev.corte,
+          bordados: patch.bordados ? { ...(prev.bordados || {}), ...patch.bordados } : prev.bordados,
+          accesorios: patch.accesorios
+            ? { ...(prev.accesorios || {}), ...patch.accesorios }
+            : prev.accesorios,
+          suela_estructura: patch.suela_estructura
+            ? { ...(prev.suela_estructura || {}), ...patch.suela_estructura }
+            : prev.suela_estructura,
+          empaque: patch.empaque ? { ...(prev.empaque || {}), ...patch.empaque } : prev.empaque,
+          otros: patch.otros ? { ...(prev.otros || {}), ...patch.otros } : prev.otros
+        }
+      })
+    }
+
+    const hp = parsed.headerPatch
+    if (hp.modelName !== undefined) {
+      setModelName(hp.modelName)
+    } else if (!modelName.trim() && hp.designId) {
+      setModelName(hp.designId)
+    }
+    if (hp.folio !== undefined) setFolio(hp.folio)
+    if (hp.projectName !== undefined) setProjectName(hp.projectName)
+    if (hp.designId !== undefined) setDesignId(hp.designId)
+    if (hp.customerRef !== undefined) setCustomerRef(hp.customerRef)
+    if (hp.colorName !== undefined) setColorName(hp.colorName)
+    if (hp.line !== undefined) setLine(hp.line)
+    if (hp.lastCode !== undefined) setLastCode(hp.lastCode)
+    if (hp.gender !== undefined) setGender(hp.gender)
+    if (hp.realizoName !== undefined) setRealizoName(hp.realizoName)
+    if (hp.recibioName !== undefined) setRecibioName(hp.recibioName)
+    if (hp.notes !== undefined) setNotes(hp.notes)
+
+    setActiveTab('specs')
+    setError(null)
+    setNotice(
+      `Se colocaron ${parsed.matchedCount} campo(s) desde el portapapeles en su caja correspondiente.`
+    )
+  }
+
+  const handlePasteSpecsFromClipboard = async () => {
+    try {
+      let text = ''
+      const nativeClip = await window.posApi?.system
+        ?.readClipboard?.({ includeImage: false, includeText: true })
+        .catch(() => null)
+      if (nativeClip?.text) {
+        text = nativeClip.text
+      } else if (navigator.clipboard?.readText) {
+        text = await navigator.clipboard.readText()
+      }
+
+      if (!text.trim()) {
+        setError('El portapapeles no contiene texto de especificaciones.')
+        return
+      }
+
+      const parsed = parseTechnicalSheetClipboard(text)
+      if (parsed.matchedCount > 0) {
+        applyParsedClipboardToSheet(parsed)
+      } else {
+        setError('No se reconocieron campos de ficha técnica en el texto del portapapeles.')
+      }
+    } catch (err) {
+      setError(`No se pudo leer el texto del portapapeles: ${errMessage(err)}`)
+    }
+  }
+
+  const handleWorkspacePaste = async (e: ClipboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented) return
+
+    const pastedText = e.clipboardData?.getData('text/plain') || ''
+    if (pastedText.trim()) {
+      const parsed = parseTechnicalSheetClipboard(pastedText)
+      if (parsed.matchedCount >= 1) {
+        e.preventDefault()
+        applyParsedClipboardToSheet(parsed)
+      }
+      return
+    }
+
+    const activeTag = (document.activeElement as HTMLElement | null)?.tagName
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      return
+    }
+
+    const imgFile = extractClipboardImageFile(e.clipboardData)
+    if (imgFile) {
+      e.preventDefault()
+      setActiveSpecsSegment('muestra')
+      await handlePhotoUpload(activePhotoSlot, imgFile)
+      setError(null)
+      setNotice(`Imagen pegada desde el portapapeles en "${getPhotoSlotLabel(activePhotoSlot)}".`)
+      return
+    }
+
+    if (activeTab === 'specs') {
+      e.preventDefault()
+      setActiveSpecsSegment('muestra')
+      await handlePastePhotoFromClipboard(activePhotoSlot)
+    }
   }
 
   // Update a specification field
@@ -574,6 +936,320 @@ export function TechnicalSheetsPage() {
         [field]: value
       }
     }))
+  }
+
+  const updateCorteDetailField = (
+    detailKey: string,
+    prop: 'proveedor' | 'comentarios',
+    value: string
+  ) => {
+    setSpecs((prev) => ({
+      ...prev,
+      corte_detalle: {
+        ...(prev.corte_detalle || {}),
+        [detailKey]: {
+          ...(prev.corte_detalle?.[detailKey] || {}),
+          [prop]: value
+        }
+      }
+    }))
+  }
+
+  // Datos de la ficha en el formato por bloques de la plantilla (captura, copiado e importación)
+  const templateData: TemplateSheetData = {
+    modelName,
+    designId,
+    gender,
+    lastCode,
+    colorName,
+    notes: notes || specs.otros?.notas || '',
+    specs
+  }
+
+  const getTemplateRefValue = (ref: string): string => getTemplateValue(templateData, ref)
+
+  const setTemplateRefValue = (ref: string, value: string): void => {
+    if (ref.startsWith('sheet:')) {
+      switch (ref.slice(6)) {
+        case 'modelName':
+          setModelName(value)
+          break
+        case 'designId':
+          setDesignId(value)
+          break
+        case 'gender':
+          setGender(value)
+          break
+        case 'lastCode':
+          setLastCode(value)
+          break
+        case 'colorName':
+          setColorName(value)
+          break
+        case 'notes':
+          setNotes(value)
+          updateSpecField('otros', 'notas', value)
+          break
+      }
+      return
+    }
+    const [group, key] = ref.slice(5).split('.')
+    updateSpecField(group as keyof TechnicalSheetSpecifications, key, value)
+  }
+
+  const countFilledTemplateRows = (rows: TemplateRow[], withDetail = false): number =>
+    rows.reduce((acc, row) => {
+      if (getTemplateRefValue(row.ref).trim() !== '') return acc + 1
+      if (withDetail && row.detail) {
+        const det = specs.corte_detalle?.[templateDetailKey(row.ref)]
+        if (det?.proveedor?.trim() || det?.comentarios?.trim()) return acc + 1
+      }
+      return acc
+    }, 0)
+
+  const loadedPhotosCount =
+    PHOTO_SLOTS.filter((slot) => Boolean(photos[slot.key])).length + (photos.other?.length || 0)
+
+  const specsSegments: { id: SpecsSegmentTab; label: string; filled: number; total: number }[] = [
+    {
+      id: 'muestra',
+      label: '1. Fotos y Muestra',
+      filled: countFilledTemplateRows(TEMPLATE_HEADER_ROWS) + loadedPhotosCount,
+      total: TEMPLATE_HEADER_ROWS.length + PHOTO_SLOTS.length
+    },
+    {
+      id: 'corte',
+      label: '2. Corte',
+      filled: countFilledTemplateRows(TEMPLATE_CORTE_ROWS, true),
+      total: TEMPLATE_CORTE_ROWS.length
+    },
+    {
+      id: 'pespunte_bordado',
+      label: '3. Pespunte y Bordado',
+      filled:
+        countFilledTemplateRows(TEMPLATE_PESPUNTE_ROWS) +
+        countFilledTemplateRows(TEMPLATE_BORDADO_ROWS),
+      total: TEMPLATE_PESPUNTE_ROWS.length + TEMPLATE_BORDADO_ROWS.length
+    },
+    {
+      id: 'montado',
+      label: '4. Montado y Acabado',
+      filled: countFilledTemplateRows(TEMPLATE_MONTADO_ROWS),
+      total: TEMPLATE_MONTADO_ROWS.length
+    },
+    {
+      id: 'adorno',
+      label: '5. Adorno y Empaque',
+      filled: countFilledTemplateRows(TEMPLATE_ADORNO_ROWS),
+      total: TEMPLATE_ADORNO_ROWS.length
+    },
+    {
+      id: 'notas_otros',
+      label: '6. Notas y Otros',
+      filled:
+        countFilledTemplateRows(TEMPLATE_NOTES_ROWS) + countFilledTemplateRows(TEMPLATE_EXTRA_ROWS),
+      total: TEMPLATE_NOTES_ROWS.length + TEMPLATE_EXTRA_ROWS.length
+    }
+  ]
+
+  const activeSpecsIndex = Math.max(
+    0,
+    specsSegments.findIndex((seg) => seg.id === activeSpecsSegment)
+  )
+
+  const handleCopySheetToClipboard = async (): Promise<void> => {
+    const text = buildTemplateClipboardText(templateData)
+    try {
+      let copied = false
+      try {
+        await navigator.clipboard.writeText(text)
+        copied = true
+      } catch {
+        const area = document.createElement('textarea')
+        area.value = text
+        area.style.position = 'fixed'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        copied = document.execCommand('copy')
+        document.body.removeChild(area)
+      }
+      if (!copied) throw new Error('El sistema no permitió copiar al portapapeles.')
+      setError(null)
+      setNotice('Ficha copiada al portapapeles con el formato por bloques de la plantilla.')
+    } catch (err) {
+      setError(`No se pudo copiar la ficha: ${errMessage(err)}`)
+    }
+  }
+
+  const handleImportWorkbook = async (): Promise<void> => {
+    try {
+      const picked = await window.posApi.system.selectExcelFileDialog()
+      if (!picked?.ok || !picked.filePath) return
+
+      setImporting(true)
+      setError(null)
+      setNotice(null)
+
+      const book = await window.posApi.technicalSheets.parseWorkbook({
+        tenantId,
+        filePath: picked.filePath
+      })
+      if (!book.ok) {
+        setError(book.error || 'No se pudo leer el archivo seleccionado.')
+        return
+      }
+
+      const optimize = async (url: string): Promise<string> => {
+        try {
+          return (await optimizeDataUrlToWebP(url, 800, 0.82)).dataUrl
+        } catch {
+          return url
+        }
+      }
+
+      const parsedSheets = book.sheets.map((sheet) => ({
+        sheet,
+        parsed: parseTechnicalSheetClipboard(sheet.text)
+      }))
+      const modelCounts = new Map<string, number>()
+      for (const { parsed } of parsedSheets) {
+        const raw = (parsed.headerPatch.modelName || '').trim().toLowerCase()
+        if (raw) modelCounts.set(raw, (modelCounts.get(raw) || 0) + 1)
+      }
+
+      const knownSheets: TechnicalSheetRow[] = [...sheetsList]
+      const usedNamesInImport = new Set<string>()
+      let created = 0
+      let updated = 0
+      const skipped: string[] = []
+      const failed: string[] = []
+      let lastSaved: TechnicalSheetRow | null = null
+
+      for (let sheetIdx = 0; sheetIdx < parsedSheets.length; sheetIdx++) {
+        const { sheet, parsed } = parsedSheets[sheetIdx]
+        if (parsed.matchedCount === 0) {
+          skipped.push(sheet.sheetName)
+          continue
+        }
+        try {
+          const hp = parsed.headerPatch
+          const rawModel = (hp.modelName || '').trim()
+          const rawDesign = (hp.designId || '').trim()
+          const tabName = sheet.sheetName.trim()
+          const isGenericTab = /^(?:hoja|sheet)\s*\d+$/i.test(tabName)
+
+          let existingRow: TechnicalSheetRow | undefined
+          if (rawDesign) {
+            existingRow = knownSheets.find((s) => {
+              const sDesign = (s.designId || '').trim().toLowerCase()
+              if (sDesign !== rawDesign.toLowerCase()) return false
+              if (!rawModel) return true
+              const sModel = s.modelName.trim().toLowerCase()
+              const rModel = rawModel.toLowerCase()
+              return sModel === rModel || sModel.startsWith(`${rModel} (`)
+            })
+          }
+
+          const baseModel = rawModel || (!isGenericTab ? tabName : '') || rawDesign || tabName
+          const hasCollision =
+            (rawModel !== '' && (modelCounts.get(rawModel.toLowerCase()) || 0) > 1) ||
+            knownSheets.some((s) => {
+              const sDesign = (s.designId || '').trim().toLowerCase()
+              return (
+                s.modelName.trim().toLowerCase() === baseModel.toLowerCase() &&
+                rawDesign !== '' &&
+                sDesign !== '' &&
+                sDesign !== rawDesign.toLowerCase()
+              )
+            }) ||
+            usedNamesInImport.has(baseModel.toLowerCase())
+
+          let sheetModel = baseModel
+          if (existingRow && !usedNamesInImport.has(existingRow.modelName.trim().toLowerCase())) {
+            sheetModel = existingRow.modelName.trim()
+          } else if (hasCollision) {
+            if (rawDesign && !baseModel.toLowerCase().includes(rawDesign.toLowerCase())) {
+              sheetModel = `${baseModel} (${rawDesign})`
+            } else if (!isGenericTab && tabName.toLowerCase() !== baseModel.toLowerCase()) {
+              sheetModel = `${baseModel} (${tabName})`
+            } else {
+              sheetModel = `${baseModel} (${sheetIdx + 1})`
+            }
+          }
+
+          if (!existingRow) {
+            existingRow = knownSheets.find(
+              (s) => s.modelName.trim().toLowerCase() === sheetModel.toLowerCase()
+            )
+          }
+
+          const existing = existingRow
+            ? await window.posApi.technicalSheets.getById({ tenantId, id: existingRow.id })
+            : null
+
+          const importedPhotos: TechnicalSheetPartPhotos = { ...(existing?.photos || {}) }
+          if (sheet.images.finished) importedPhotos.finished = await optimize(sheet.images.finished)
+          if (sheet.images.other.length > 0) {
+            importedPhotos.other = await Promise.all(sheet.images.other.map(optimize))
+          }
+
+          const input: SaveTechnicalSheetInput = {
+            tenantId,
+            id: existing?.id,
+            productId: existing?.productId ?? null,
+            modelName: sheetModel,
+            folio: existing?.folio || '',
+            projectName: hp.projectName ?? existing?.projectName ?? null,
+            stage: existing?.stage || 'Muestra',
+            designId: hp.designId ?? existing?.designId ?? null,
+            customerRef: hp.customerRef ?? existing?.customerRef ?? null,
+            colorName: hp.colorName ?? existing?.colorName ?? null,
+            line: hp.line ?? existing?.line ?? null,
+            lastCode: hp.lastCode ?? existing?.lastCode ?? null,
+            gender: hp.gender ?? existing?.gender ?? null,
+            photos: importedPhotos,
+            specifications: mergeSpecsPatch(
+              mergeTechnicalSheetSpecs(existing?.specifications),
+              parsed.specsPatch
+            ),
+            bomItems: existing?.bomItems || [],
+            laborItems: existing?.laborItems || [],
+            indirectCostItems: existing?.indirectCostItems || [],
+            realizoName: hp.realizoName ?? existing?.realizoName ?? null,
+            recibioName: hp.recibioName ?? existing?.recibioName ?? null,
+            notes: hp.notes ?? existing?.notes ?? null
+          }
+          lastSaved = await window.posApi.technicalSheets.save(input)
+          const savedIdx = knownSheets.findIndex((s) => s.id === lastSaved!.id)
+          if (savedIdx >= 0) knownSheets[savedIdx] = lastSaved
+          else knownSheets.push(lastSaved)
+          usedNamesInImport.add(sheetModel.toLowerCase())
+
+          if (existing) updated += 1
+          else created += 1
+        } catch (err) {
+          failed.push(`${sheet.sheetName} (${errMessage(err)})`)
+        }
+      }
+
+      const updatedList = await window.posApi.technicalSheets.list({ tenantId })
+      setSheetsList(updatedList)
+      if (lastSaved) selectSheet(lastSaved)
+
+      const parts = [
+        `Importación de "${book.fileName}": ${created} ficha(s) nueva(s), ${updated} actualizada(s).`
+      ]
+      if (skipped.length > 0) parts.push(`Hojas sin datos reconocibles: ${skipped.join(', ')}.`)
+      if (failed.length > 0) {
+        setError(`No se pudieron importar: ${failed.join('; ')}`)
+      }
+      setNotice(parts.join(' '))
+    } catch (err) {
+      setError(`No se pudo importar el archivo: ${errMessage(err)}`)
+    } finally {
+      setImporting(false)
+    }
   }
 
   // Add BOM item
@@ -797,7 +1473,7 @@ export function TechnicalSheetsPage() {
   }
 
   return (
-    <div className="erp-workspace space-y-2 p-2 max-w-7xl mx-auto">
+    <div onPaste={handleWorkspacePaste} className="erp-workspace space-y-2 p-2 max-w-7xl mx-auto">
       {notice ? <Alert variant="success">{notice}</Alert> : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
 
@@ -917,6 +1593,35 @@ export function TechnicalSheetsPage() {
             {/* Acciones del Documento */}
             <button
               type="button"
+              disabled={importing}
+              onClick={() => void handleImportWorkbook()}
+              className="erp-btn bg-violet-50 text-violet-800 border-violet-300 hover:bg-violet-100 disabled:opacity-50"
+              title="Importar un Excel con fichas técnicas (cada hoja es un modelo)"
+            >
+              <FileSpreadsheet size={12} />
+              <span>{importing ? 'Importando...' : 'Importar Excel'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePasteSpecsFromClipboard}
+              className="erp-btn bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+              title="Pegar campos desde el portapapeles (Excel / texto) en sus cajas"
+            >
+              <ClipboardPaste size={12} />
+              <span>Pegar Portapapeles</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopySheetToClipboard()}
+              className="erp-btn bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100"
+              title="Copiar la ficha completa con el mismo formato por bloques de la plantilla"
+            >
+              <Copy size={12} />
+              <span>Copiar Ficha</span>
+            </button>
+
+            <button
+              type="button"
               data-tour="ts-print"
               onClick={() => setMuestrasPrintModalOpen(true)}
               className="erp-btn bg-brand-50 text-brand-800 border-brand-300 hover:bg-brand-100"
@@ -989,7 +1694,7 @@ export function TechnicalSheetsPage() {
               <datalist id="registered-models-list">
                 {sheetsList.map((s) => (
                   <option key={s.id} value={s.modelName}>
-                    {s.modelName} — Folio: {s.folio}
+                    {s.modelName}{s.designId ? ` (${s.designId})` : ''} — Folio: {s.folio}
                   </option>
                 ))}
                 {registeredProducts
@@ -1070,6 +1775,54 @@ export function TechnicalSheetsPage() {
                 value={colorName}
                 onChange={(e) => setColorName(e.target.value)}
                 placeholder="Crazy Café / Miel"
+                className="erp-input"
+              />
+            </div>
+
+            {/* Estilo Sistema y Género */}
+            <div className="sm:col-span-3 text-right font-medium text-slate-600 dark:text-slate-400">
+              Estilo Sist. / Género:
+            </div>
+            <div className="sm:col-span-5">
+              <input
+                type="text"
+                value={designId}
+                onChange={(e) => setDesignId(e.target.value)}
+                placeholder="Ej. EST-001"
+                className="erp-input"
+              />
+            </div>
+            <div className="sm:col-span-4 flex items-center gap-1.5">
+              <span className="text-slate-500 font-medium">Género:</span>
+              <input
+                type="text"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                placeholder="Caballero / Dama"
+                className="erp-input"
+              />
+            </div>
+
+            {/* Elaboró y Recibió */}
+            <div className="sm:col-span-3 text-right font-medium text-slate-600 dark:text-slate-400">
+              Elaboró / Recibió:
+            </div>
+            <div className="sm:col-span-5">
+              <input
+                type="text"
+                value={realizoName}
+                onChange={(e) => setRealizoName(e.target.value)}
+                placeholder="Nombre quien elaboró"
+                className="erp-input"
+              />
+            </div>
+            <div className="sm:col-span-4 flex items-center gap-1.5">
+              <span className="text-slate-500 font-medium">Recibió:</span>
+              <input
+                type="text"
+                value={recibioName}
+                onChange={(e) => setRecibioName(e.target.value)}
+                placeholder="Nombre quien recibió"
                 className="erp-input"
               />
             </div>
@@ -1168,210 +1921,441 @@ export function TechnicalSheetsPage() {
         </div>
       </div>
 
-      {/* TAB 1: ESPECIFICACIONES Y PIEZAS */}
+      {/* TAB 1: ESPECIFICACIONES Y PIEZAS (SEPARADAS POR SEGMENTOS SIN SCROLL) */}
       {activeTab === 'specs' && (
-        <div className="space-y-4">
-          {/* Fotos de las Piezas */}
-          <Card>
-            <CardHeader
-              title="Fotos de las Piezas y Producto Terminado"
-              description="Carga imágenes de alta resolución del producto terminado y sus 4 componentes clave"
-            />
-            <div className="p-4">
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                {/* 1. Producto Terminado (Principal) */}
-                <div className="col-span-1 md:col-span-1 flex flex-col items-center justify-between p-3 rounded-xl border border-brand-300 bg-brand-50/20 text-center">
-                  <span className="text-[11px] font-bold text-brand-900 uppercase mb-2">
-                    ★ Producto Terminado
-                  </span>
-                  <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden relative group">
-                    {photos.finished ? (
-                      <img
-                        src={photos.finished}
-                        alt="Producto terminado"
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <div className="text-center p-3 text-ink-muted">
-                        <ImageIcon size={32} className="mx-auto mb-1 text-ink-muted/50" />
-                        <span className="text-[10px]">Sin imagen</span>
-                      </div>
-                    )}
-                  </div>
-                  <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded border border-brand-300 bg-white hover:bg-brand-50 text-brand-700 cursor-pointer shadow-sm">
-                    <Camera size={13} />
-                    <span>Cargar Foto</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handlePhotoUpload('finished', file)
-                      }}
-                    />
-                  </label>
-                </div>
-
-                {/* 2. Tubo */}
-                <div className="flex flex-col items-center justify-between p-3 rounded-xl border border-line bg-surface-muted text-center">
-                  <span className="text-[11px] font-bold text-ink uppercase mb-2">Tubo</span>
-                  <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden">
-                    {photos.tubo ? (
-                      <img src={photos.tubo} alt="Tubo" className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="text-center p-3 text-ink-muted">
-                        <ImageIcon size={28} className="mx-auto mb-1 text-ink-muted/40" />
-                        <span className="text-[10px]">Sin foto</span>
-                      </div>
-                    )}
-                  </div>
-                  <label className="mt-2 w-full inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-line bg-white hover:bg-surface-muted text-ink cursor-pointer">
-                    <Camera size={12} />
-                    <span>Subir</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handlePhotoUpload('tubo', file)
-                      }}
-                    />
-                  </label>
-                </div>
-
-                {/* 3. Chinela */}
-                <div className="flex flex-col items-center justify-between p-3 rounded-xl border border-line bg-surface-muted text-center">
-                  <span className="text-[11px] font-bold text-ink uppercase mb-2">Chinela</span>
-                  <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden">
-                    {photos.chinela ? (
-                      <img src={photos.chinela} alt="Chinela" className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="text-center p-3 text-ink-muted">
-                        <ImageIcon size={28} className="mx-auto mb-1 text-ink-muted/40" />
-                        <span className="text-[10px]">Sin foto</span>
-                      </div>
-                    )}
-                  </div>
-                  <label className="mt-2 w-full inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-line bg-white hover:bg-surface-muted text-ink cursor-pointer">
-                    <Camera size={12} />
-                    <span>Subir</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handlePhotoUpload('chinela', file)
-                      }}
-                    />
-                  </label>
-                </div>
-
-                {/* 4. Talón */}
-                <div className="flex flex-col items-center justify-between p-3 rounded-xl border border-line bg-surface-muted text-center">
-                  <span className="text-[11px] font-bold text-ink uppercase mb-2">Talón</span>
-                  <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden">
-                    {photos.talon ? (
-                      <img src={photos.talon} alt="Talón" className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="text-center p-3 text-ink-muted">
-                        <ImageIcon size={28} className="mx-auto mb-1 text-ink-muted/40" />
-                        <span className="text-[10px]">Sin foto</span>
-                      </div>
-                    )}
-                  </div>
-                  <label className="mt-2 w-full inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-line bg-white hover:bg-surface-muted text-ink cursor-pointer">
-                    <Camera size={12} />
-                    <span>Subir</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handlePhotoUpload('talon', file)
-                      }}
-                    />
-                  </label>
-                </div>
-
-                {/* 5. Suela */}
-                <div className="flex flex-col items-center justify-between p-3 rounded-xl border border-line bg-surface-muted text-center">
-                  <span className="text-[11px] font-bold text-ink uppercase mb-2">Suela</span>
-                  <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden">
-                    {photos.suela ? (
-                      <img src={photos.suela} alt="Suela" className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="text-center p-3 text-ink-muted">
-                        <ImageIcon size={28} className="mx-auto mb-1 text-ink-muted/40" />
-                        <span className="text-[10px]">Sin foto</span>
-                      </div>
-                    )}
-                  </div>
-                  <label className="mt-2 w-full inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-line bg-white hover:bg-surface-muted text-ink cursor-pointer">
-                    <Camera size={12} />
-                    <span>Subir</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handlePhotoUpload('suela', file)
-                      }}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Captura de Especificaciones */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                Captura de Especificaciones
-              </h3>
-              <span className="text-[10px] text-slate-400">{FIRST_TAB_FIELDS.length} campos</span>
-            </div>
-            <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-              {FIRST_TAB_FIELDS.map((field) => {
-                const group = field.group
-                const value =
-                  group === 'color'
-                    ? colorName
-                    : (specs[group as keyof TechnicalSheetSpecifications] as any)?.[field.key] || ''
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+          <div className="px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" className="flex flex-wrap items-center gap-1">
+              {specsSegments.map((seg) => {
+                const isActive = activeSpecsSegment === seg.id
                 return (
-                  <div key={`${group}-${field.key}`}>
-                    <label className="text-[10px] font-semibold text-ink-muted uppercase block leading-tight mb-0.5">
-                      {field.label}
-                    </label>
-                    <input
-                      type="text"
-                      value={value}
-                      onChange={(e) => {
-                        if (group === 'color') {
-                          setColorName(e.target.value)
-                        } else {
-                          updateSpecField(group as keyof TechnicalSheetSpecifications, field.key, e.target.value)
-                        }
-                      }}
-                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-400"
-                      placeholder={`Valor ${field.label}`}
-                    />
-                  </div>
+                  <button
+                    key={seg.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveSpecsSegment(seg.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                      isActive
+                        ? 'bg-orange-500 text-white border-orange-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>{seg.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : seg.filled > 0
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {seg.filled}/{seg.total}
+                    </span>
+                  </button>
                 )
               })}
             </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                disabled={activeSpecsIndex <= 0}
+                onClick={() => setActiveSpecsSegment(specsSegments[activeSpecsIndex - 1].id)}
+                className="erp-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
+                title="Segmento anterior"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <button
+                type="button"
+                disabled={activeSpecsIndex >= specsSegments.length - 1}
+                onClick={() => setActiveSpecsSegment(specsSegments[activeSpecsIndex + 1].id)}
+                className="erp-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
+                title="Siguiente segmento"
+              >
+                <ChevronRight size={14} />
+              </button>
+              <div className="erp-toolbar-sep" />
+              <button
+                type="button"
+                onClick={handlePasteSpecsFromClipboard}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                title="Leer el portapapeles (Ctrl+V) y colocar automáticamente los campos detectados"
+              >
+                <ClipboardPaste size={12} />
+                <span>Pegar Portapapeles</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopySheetToClipboard()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-950/50 dark:text-sky-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                title="Copiar la ficha completa con el mismo formato por bloques de la plantilla"
+              >
+                <Copy size={12} />
+                <span>Copiar Ficha</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 text-xs">
+            {activeSpecsSegment === 'muestra' && (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+                <div className="xl:col-span-5">
+                  <TemplateBlockTable
+                    title="DATOS DE LA MUESTRA"
+                    rows={TEMPLATE_HEADER_ROWS}
+                    getValue={getTemplateRefValue}
+                    setValue={setTemplateRefValue}
+                  />
+                </div>
+
+                <div className="xl:col-span-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Fotos de las Piezas y Producto Terminado
+                      </h3>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Carga o pega imágenes desde el portapapeles (Ctrl+V o botón Pegar) en cada recuadro
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {PHOTO_SLOTS.map((slot) => {
+                      const isSelected = activePhotoSlot === slot.key
+                      const photoSrc = photos[slot.key]
+                      return (
+                        <div
+                          key={slot.key}
+                          tabIndex={0}
+                          onClick={() => setActivePhotoSlot(slot.key)}
+                          onFocus={() => setActivePhotoSlot(slot.key)}
+                          onPaste={(e) => handlePhotoCardPaste(slot.key, e)}
+                          className={`flex flex-col items-center justify-between p-2 rounded-xl border text-center outline-none transition-shadow ${
+                            slot.primary
+                              ? 'border-brand-300 bg-brand-50/20'
+                              : 'border-line bg-surface-muted'
+                          } ${
+                            isSelected
+                              ? 'ring-2 ring-sky-500/70 border-sky-400'
+                              : 'hover:border-slate-300 dark:hover:border-slate-600'
+                          }`}
+                          title="Haz clic para seleccionar y presiona Ctrl+V para pegar una imagen del portapapeles"
+                        >
+                          <span
+                            className={`text-[10px] font-bold uppercase mb-1.5 ${
+                              slot.primary ? 'text-brand-900' : 'text-ink'
+                            }`}
+                          >
+                            {slot.label}
+                          </span>
+                          <div className="w-full aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden relative group">
+                            {photoSrc ? (
+                              <>
+                                <img
+                                  src={photoSrc}
+                                  alt={slot.label}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full h-full object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setPhotos((prev) => ({ ...prev, [slot.key]: undefined }))
+                                  }}
+                                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                  title="Quitar imagen"
+                                >
+                                  <X size={11} />
+                                </button>
+                              </>
+                            ) : (
+                              <div className="text-center p-2 text-ink-muted">
+                                <ImageIcon
+                                  size={slot.primary ? 24 : 20}
+                                  className={`mx-auto mb-0.5 ${slot.primary ? 'text-ink-muted/50' : 'text-ink-muted/40'}`}
+                                />
+                                <span className="text-[10px] block">{slot.emptyText}</span>
+                                <span className="text-[9px] text-slate-400 block">Ctrl+V</span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="mt-1.5 w-full grid grid-cols-2 gap-1">
+                            <label
+                              className={`inline-flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded border cursor-pointer ${
+                                slot.primary
+                                  ? 'font-semibold border-brand-300 bg-white hover:bg-brand-50 text-brand-700 shadow-xs'
+                                  : 'font-medium border-line bg-white hover:bg-surface-muted text-ink'
+                              }`}
+                            >
+                              <Camera size={11} />
+                              <span>{slot.uploadLabel}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0]
+                                  if (file) handlePhotoUpload(slot.key, file)
+                                }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handlePastePhotoFromClipboard(slot.key)
+                              }}
+                              className="inline-flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/70 cursor-pointer"
+                              title="Pegar imagen desde el portapapeles (Ctrl+V)"
+                            >
+                              <ClipboardPaste size={11} />
+                              <span>Pegar</span>
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {(photos.other?.length ?? 0) > 0 && (
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                        Referencias adicionales importadas ({photos.other!.length})
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {photos.other!.map((src, idx) => (
+                          <div
+                            key={`other-photo-${idx}`}
+                            className="relative group aspect-square rounded-lg border border-line bg-surface flex items-center justify-center overflow-hidden p-1"
+                          >
+                            <img
+                              src={src}
+                              alt={`Referencia adicional ${idx + 1}`}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-contain"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotos((prev) => ({
+                                  ...prev,
+                                  other: (prev.other || []).filter((_, i) => i !== idx)
+                                }))
+                              }
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity cursor-pointer"
+                              title="Quitar imagen adicional"
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeSpecsSegment === 'corte' && (
+              <TemplateBlockTable
+                title="CORTE"
+                rows={TEMPLATE_CORTE_ROWS}
+                withDetail
+                specs={specs}
+                getValue={getTemplateRefValue}
+                setValue={setTemplateRefValue}
+                onDetailChange={updateCorteDetailField}
+              />
+            )}
+
+            {activeSpecsSegment === 'pespunte_bordado' && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
+                <TemplateBlockTable
+                  title="PESPUNTE & PRELIMINARES"
+                  rows={TEMPLATE_PESPUNTE_ROWS}
+                  getValue={getTemplateRefValue}
+                  setValue={setTemplateRefValue}
+                />
+                <TemplateBlockTable
+                  title="BORDADO"
+                  rows={TEMPLATE_BORDADO_ROWS}
+                  getValue={getTemplateRefValue}
+                  setValue={setTemplateRefValue}
+                />
+              </div>
+            )}
+
+            {activeSpecsSegment === 'montado' && (
+              <TemplateBlockTable
+                title="MONTADO, AVÍOS & ACABADO"
+                rows={TEMPLATE_MONTADO_ROWS}
+                columns={2}
+                getValue={getTemplateRefValue}
+                setValue={setTemplateRefValue}
+              />
+            )}
+
+            {activeSpecsSegment === 'adorno' && (
+              <TemplateBlockTable
+                title="ADORNO"
+                rows={TEMPLATE_ADORNO_ROWS}
+                columns={2}
+                getValue={getTemplateRefValue}
+                setValue={setTemplateRefValue}
+              />
+            )}
+
+            {activeSpecsSegment === 'notas_otros' && (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-orange-200 dark:border-orange-900/50 overflow-hidden">
+                  <div className="px-3 py-1 bg-orange-100 dark:bg-orange-950/40 text-[11px] font-black italic text-orange-900 dark:text-orange-200 tracking-wide text-center">
+                    NOTAS Y REFERENCIAS DE BORDADO
+                  </div>
+                  <div className="p-2.5 grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {TEMPLATE_NOTES_ROWS.map((row) => (
+                      <div
+                        key={row.ref}
+                        className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 p-2 space-y-1"
+                      >
+                        <div className="text-[10px] font-bold italic text-slate-600 dark:text-slate-300">
+                          {row.label}
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={getTemplateRefValue(row.ref)}
+                          onChange={(e) => setTemplateRefValue(row.ref, e.target.value)}
+                          className="w-full text-[11px] px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-400 resize-y"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <TemplateBlockTable
+                  title="OTROS CAMPOS DE LA FICHA"
+                  rows={TEMPLATE_EXTRA_ROWS}
+                  columns={2}
+                  getValue={getTemplateRefValue}
+                  setValue={setTemplateRefValue}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: BOM - EXPLOSIÓN DE INSUMOS & MANO DE OBRA */}
+      {/* TAB 2: BOM - EXPLOSIÓN DE INSUMOS & MANO DE OBRA (SEPARADO EN SUB-PESTAÑAS SIN SCROLL) */}
       {activeTab === 'bom' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
+          {/* RESUMEN CONSOLIDADO DE COSTOS POR PAR */}
+          <div data-tour="ts-summary" className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-2.5 grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
+                Materiales / Par (BOM)
+              </span>
+              <span className="text-sm font-bold font-mono text-emerald-700 dark:text-emerald-400">
+                {money(totalCostPerPair)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
+                Mano de Obra / Par
+              </span>
+              <span className="text-sm font-bold font-mono text-amber-700 dark:text-amber-400">
+                {money(totalLaborCostPerPair)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
+                Costos Indirectos / Par
+              </span>
+              <span className="text-sm font-bold font-mono text-violet-700 dark:text-violet-400">
+                {money(totalIndirectCostPerPair)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800">
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-300 uppercase block leading-tight font-semibold">
+                Costo Total Unitario / Par
+              </span>
+              <span className="text-base font-bold font-mono text-emerald-800 dark:text-emerald-200">
+                {money(totalCombinedCostPerPair)}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/40 dark:border-sky-800">
+              <span className="text-[10px] text-sky-700 dark:text-sky-300 uppercase block leading-tight font-semibold">
+                Costo Lote Estándar (60p)
+              </span>
+              <span className="text-base font-bold font-mono text-sky-800 dark:text-sky-200">
+                {money(totalCombinedCostPerPair * 60)}
+              </span>
+            </div>
+          </div>
+
+          {/* Barra de sub-pestañas de BOM y Costos */}
+          <div role="tablist" className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBomSegment === 'materiales'}
+              data-tour={activeBomSegment !== 'materiales' ? 'ts-bom' : undefined}
+              onClick={() => setActiveBomSegment('materiales')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                activeBomSegment === 'materiales'
+                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <DollarSign size={13} />
+              <span>1. Materiales (BOM)</span>
+              <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${activeBomSegment === 'materiales' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
+                {bomItems.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBomSegment === 'mano_obra'}
+              onClick={() => setActiveBomSegment('mano_obra')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                activeBomSegment === 'mano_obra'
+                  ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Scissors size={13} />
+              <span>2. Mano de Obra</span>
+              <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${activeBomSegment === 'mano_obra' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
+                {laborItems.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBomSegment === 'indirectos'}
+              data-tour={activeBomSegment !== 'indirectos' ? 'ts-indirect' : undefined}
+              onClick={() => setActiveBomSegment('indirectos')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                activeBomSegment === 'indirectos'
+                  ? 'bg-violet-600 text-white border-violet-700 shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Receipt size={13} />
+              <span>3. Costos Indirectos</span>
+              <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${activeBomSegment === 'indirectos' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
+                {indirectCostItems.length}
+              </span>
+            </button>
+          </div>
+
+          {activeBomSegment === 'materiales' && (
           <div data-tour="ts-bom" className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
           <TableToolbar
             title="Estructura de Materiales (BOM) — Consumos y Costos por Par"
@@ -1568,8 +2552,10 @@ export function TechnicalSheetsPage() {
             </table>
           </div>
         </div>
+          )}
 
           {/* ÁREA DE MANO DE OBRA · CONCEPTOS Y COSTOS POR PAR */}
+          {activeBomSegment === 'mano_obra' && (
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
             <TableToolbar
               title="Mano de Obra · Conceptos y Costos por Par"
@@ -1745,8 +2731,10 @@ export function TechnicalSheetsPage() {
               </table>
             </div>
           </div>
+          )}
 
           {/* ÁREA DE COSTOS INDIRECTOS · CONCEPTO MANUAL Y COSTOS POR PAR */}
+          {activeBomSegment === 'indirectos' && (
           <div data-tour="ts-indirect" className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
             <TableToolbar
               title="Costos Indirectos · Concepto Manual y Costos por Par"
@@ -1882,50 +2870,7 @@ export function TechnicalSheetsPage() {
               </table>
             </div>
           </div>
-
-          {/* RESUMEN CONSOLIDADO DE COSTOS POR PAR */}
-          <div data-tour="ts-summary" className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
-            <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
-                Materiales / Par (BOM)
-              </span>
-              <span className="text-base font-bold font-mono text-emerald-700 dark:text-emerald-400">
-                {money(totalCostPerPair)}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
-                Mano de Obra / Par
-              </span>
-              <span className="text-base font-bold font-mono text-amber-700 dark:text-amber-400">
-                {money(totalLaborCostPerPair)}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-              <span className="text-[10px] text-slate-400 uppercase block leading-tight font-semibold">
-                Costos Indirectos / Par
-              </span>
-              <span className="text-base font-bold font-mono text-violet-700 dark:text-violet-400">
-                {money(totalIndirectCostPerPair)}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800">
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-300 uppercase block leading-tight font-semibold">
-                Costo Total Unitario / Par
-              </span>
-              <span className="text-lg font-bold font-mono text-emerald-800 dark:text-emerald-200">
-                {money(totalCombinedCostPerPair)}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/40 dark:border-sky-800">
-              <span className="text-[10px] text-sky-700 dark:text-sky-300 uppercase block leading-tight font-semibold">
-                Costo Lote Estándar (60p)
-              </span>
-              <span className="text-lg font-bold font-mono text-sky-800 dark:text-sky-200">
-                {money(totalCombinedCostPerPair * 60)}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
       )}
 

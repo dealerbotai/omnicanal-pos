@@ -385,18 +385,21 @@ El sistema organiza sus módulos en **8 Áreas Operativas (Workspaces)** dentro 
 - **Ruta:** `/technical-sheets` (Área: *Producción de Calzado e Insumos*)
 - **Atajo de teclado:** `Ctrl + K` → *Fichas Técnicas & BOM*
 - **Permisos requeridos:** `production.view` (consulta e impresión) y `production.manage` (creación y edición de fichas, consumos y mano de obra).
-- **Palabras clave RAG:** fichas tecnicas, bom, explosion de materiales, consumo por par, merma, costeo de calzado, mano de obra por par, costos indirectos, hoja de costos, ficha muestras, horma, fotografias de piezas, faltantes de insumos.
+- **Palabras clave RAG:** fichas tecnicas, bom, explosion de materiales, consumo por par, merma, costeo de calzado, mano de obra por par, costos indirectos, hoja de costos, ficha muestras, horma, fotografias de piezas, faltantes de insumos, captura por bloques, copiar ficha, importar excel, libro multihoja.
 
 ### Pasos Operativos
 
-1. **Documentar especificaciones y fotografías del modelo (`Pestaña Especificaciones`):**
-   - Crea o selecciona el modelo, registra horma, línea, corrida, etapa (`Desarrollo`, `Muestra`, `Producción Activa`), especificaciones técnicas por departamento y fotografías de corte/suela/muestra.
+1. **Documentar especificaciones por bloques y fotografías del modelo (`Pestaña Especificaciones`):**
+   - Crea o selecciona el modelo, registra horma, línea, corrida, etapa (`Desarrollo`, `Muestra`, `Producción Activa`) y navega sin scroll por las 6 sub-pestañas departamentales con contador de avance: **1. Fotos y Muestra**, **2. Corte**, **3. Pespunte y Bordado**, **4. Montado y Acabado**, **5. Adorno y Empaque** y **6. Notas y Otros**.
+   - **Copiado y pegado desde portapapeles:** En cada recuadro de fotografía puedes usar el botón **Pegar** o seleccionar la tarjeta y presionar `Ctrl + V` para pegar una imagen optimizada a WebP. Con **Copiar Ficha** copias la ficha completa con la distribución por bloques hacia Excel u otra ficha, y con **Pegar Portapapeles** (`Ctrl + V`) autollenas las cajas desde Excel o texto copiado (compatible con formato por bloques y formato `CAMPO: Valor`).
+   - **Importar Excel (`.xlsx` / `.xlsm` / `.xls`) multihoja:** Pulsa **Importar Excel** en la barra superior para seleccionar un libro de una o varias hojas; cada hoja se importa como un modelo independiente (desambiguando modelos con distinto `ESTILO SISTEMA` cuando comparten `ESTILO MUESTRA`) y extrae automáticamente sus imágenes incrustadas (foto principal y referencias adicionales).
 2. **Configurar Materiales (BOM), Mano de Obra y Costos Indirectos (`Pestaña BOM y Costos`):**
+   - El resumen superior consolidado (`Materiales + Mano de Obra + Indirectos = Costo Total por Par` y lote de 60 pares) permanece fijo arriba y las 3 tablas se separan en sub-pestañas (**1. Materiales (BOM)**, **2. Mano de Obra** y **3. Costos Indirectos**) para evitar desplazamiento vertical.
    - Vincula insumos del catálogo de almacén indicando **Consumo por par** (`dm²`, `m`, `pza`, `par`), **% de Merma** y costo unitario.
    - Agrega fracciones de **Mano de Obra / Destajo** por departamento.
    - Agrega **Costos Indirectos** con **concepto manual** (renta, energía, fletes, mantenimiento) y su costo por par. El resumen calcula `Materiales + Mano de Obra + Indirectos = Costo Total por Par` y el costo estimado por lote de 60 pares.
 3. **Imprimir Ficha Técnica Muestras y Hoja de Costos:**
-   - **`Imprimir Ficha`** genera la **Ficha Técnica Muestras de 3 hojas**: hoja 1 con datos, corte y pespunte/bordado; hoja 2 con montado, adorno, notas y firmas; hoja 3 con las fotografías de piezas en 2 columnas.
+   - **`Imprimir Ficha`** genera la **Ficha Técnica Muestras de 3 hojas**: hoja 1 con datos, corte y pespunte/bordado; hoja 2 con montado, adorno, notas y firmas; hoja 3 con 2 tarjetas de identificación del modelo (`ESTILO`, `HORMA`, `TUBO`, `CHINELA`, `TIPO DE SUELA` y logotipo) más las fotografías adicionales si fueron cargadas.
    - **`Hoja de Costos`** imprime un reporte dedicado con el desglose de materiales, mano de obra, indirectos, total por par y por lote.
 4. **Simular Explosión de Materiales (`Pestaña Explosión`):**
    - Ingresa la cantidad de pares a fabricar (ej. `120` pares) para comparar el requerimiento bruto contra el stock actual del Almacén de Insumos y detectar **Faltantes (`déficit`)**.
@@ -408,7 +411,7 @@ El sistema organiza sus módulos en **8 Áreas Operativas (Workspaces)** dentro 
 - **¿Cómo agrego un costo indirecto?**
   > En la pestaña **Estructura BOM & Costos**, sección **Costos Indirectos**, pulsa **+ Agregar Costo Indirecto**, escribe el **concepto manual** y su **costo por par**. Se suma automáticamente al costo total.
 - **¿Dónde sale la imagen principal y las demás fotos?**
-  > La imagen principal se imprime en la hoja 1 (recuadro “COPIAR REFERENCIA”). Las fotos de caña, pala, talón, suela y adicionales se imprimen en la hoja 3, a dos columnas.
+  > La imagen principal se imprime en la hoja 1 (recuadro “COPIAR REFERENCIA”). La hoja 3 imprime en 2 columnas las tarjetas de identificación del modelo (`ESTILO`, `HORMA`, `TUBO`, `CHINELA`, `TIPO DE SUELA`) y, debajo, las fotos secundarias únicamente si fueron cargadas.
 
 ---
 

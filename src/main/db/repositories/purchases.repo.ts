@@ -1,4 +1,8 @@
 import { v4 as uuidv4 } from 'uuid'
+import type {
+  PurchaseOrderDetail,
+  PurchaseOrderRow
+} from '../../../shared/types/contracts/commercial.contract'
 import { getDb } from '../client'
 import { enqueueSync } from './sync.repo'
 
@@ -98,7 +102,7 @@ export function listPurchases(params: {
   q?: string
   limit?: number
   offset?: number
-}) {
+}): PurchaseOrderRow[] {
   const db = getDb()
   const limit = Math.min(Math.max(params.limit ?? 100, 1), 300)
   const offset = Math.max(params.offset ?? 0, 0)
@@ -137,13 +141,13 @@ export function listPurchases(params: {
        ORDER BY po.created_at DESC
        LIMIT ? OFFSET ?`
     )
-    .all(...args)
+    .all(...args) as PurchaseOrderRow[]
 }
 
-export function getPurchase(params: { tenantId: string; id: string }) {
+export function getPurchase(params: { tenantId: string; id: string }): PurchaseOrderDetail | null {
   const db = getDb()
   const order = db.prepare(`${ORDER_SELECT} WHERE po.tenant_id=? AND po.id=?`).get(params.tenantId, params.id)
-  return attachItems(db, order)
+  return attachItems(db, order) as PurchaseOrderDetail | null
 }
 
 function nextOrderNumber(db: any, tenantId: string) {
@@ -293,7 +297,7 @@ export function savePurchase(input: PurchaseInput) {
             const newVarId = uuidv4()
             const vSku = variantSku(p.sku, targetSize || null, targetColor || null)
             insertVariantStmt.run(newVarId, input.tenantId, p.id, targetSize || null, targetColor || null, vSku)
-            db.prepare('UPDATE products SET has_variants=1 WHERE id=?').run(p.id)
+            db.prepare('UPDATE products SET has_variants=1 WHERE tenant_id=? AND id=?').run(input.tenantId, p.id)
             variant = { id: newVarId, size: targetSize || null, color: targetColor || null, sku: vSku }
           }
         }
@@ -368,7 +372,7 @@ export function savePurchase(input: PurchaseInput) {
         orderId,
         input.tenantId
       )
-      db.prepare('DELETE FROM purchase_order_items WHERE purchase_order_id=?').run(orderId)
+      db.prepare('DELETE FROM purchase_order_items WHERE tenant_id=? AND purchase_order_id=?').run(input.tenantId, orderId)
     } else {
       orderId = uuidv4()
       orderNumber = (input.orderNumber || '').trim() || nextOrderNumber(db, input.tenantId)
@@ -433,7 +437,7 @@ export function savePurchase(input: PurchaseInput) {
   })
 
   const id = run()
-  return getPurchase({ tenantId: input.tenantId, id })
+  return getPurchase({ tenantId: input.tenantId, id })!
 }
 
 function movePurchase(params: { tenantId: string; id: string }, next: 'received' | 'cancelled') {
@@ -451,9 +455,9 @@ function movePurchase(params: { tenantId: string; id: string }, next: 'received'
         .prepare(
           `SELECT poi.product_id as productId, IFNULL(poi.variant_id,'') as variantId, poi.quantity,
                   poi.unit_cost as unitCost
-           FROM purchase_order_items poi WHERE poi.purchase_order_id=?`
+           FROM purchase_order_items poi WHERE poi.tenant_id=? AND poi.purchase_order_id=?`
         )
-        .all(po.id) as any[]
+        .all(params.tenantId, po.id) as any[]
 
       const invStmt = db.prepare(
         'SELECT id FROM inventory WHERE tenant_id=? AND warehouse_id=? AND product_id=? AND variant_id=?'
@@ -461,7 +465,7 @@ function movePurchase(params: { tenantId: string; id: string }, next: 'received'
       const incInv = db.prepare(
         `UPDATE inventory SET quantity_on_hand = quantity_on_hand + ?, quantity_available = quantity_available + ?,
          last_movement_at=datetime('now','utc'), updated_at=datetime('now','utc'), version=version+1
-         WHERE id=?`
+         WHERE id=? AND tenant_id=?`
       )
       const insInv = db.prepare(
         `INSERT INTO inventory (id, tenant_id, warehouse_id, product_id, variant_id, quantity_on_hand,
@@ -478,7 +482,7 @@ function movePurchase(params: { tenantId: string; id: string }, next: 'received'
         const track = trackStmt.get(params.tenantId, it.productId) as any
         if (track && track.track) {
           const row = invStmt.get(params.tenantId, po.warehouseId, it.productId, it.variantId) as any
-          if (row) incInv.run(it.quantity, it.quantity, row.id)
+          if (row) incInv.run(it.quantity, it.quantity, row.id, params.tenantId)
           else insInv.run(uuidv4(), params.tenantId, po.warehouseId, it.productId, it.variantId, it.quantity, it.quantity)
         }
         updCost.run(it.unitCost || 0, params.tenantId, it.productId, it.unitCost || 0)
@@ -486,17 +490,17 @@ function movePurchase(params: { tenantId: string; id: string }, next: 'received'
 
       db.prepare(
         `UPDATE purchase_order_items SET quantity_received = quantity, updated_at=datetime('now','utc')
-         WHERE purchase_order_id=?`
-      ).run(po.id)
+         WHERE tenant_id=? AND purchase_order_id=?`
+      ).run(params.tenantId, po.id)
       db.prepare(
         `UPDATE purchase_orders SET status='received', received_at=datetime('now','utc'),
-         updated_at=datetime('now','utc'), version=version+1 WHERE id=?`
-      ).run(po.id)
+         updated_at=datetime('now','utc'), version=version+1 WHERE id=? AND tenant_id=?`
+      ).run(po.id, params.tenantId)
     } else {
       db.prepare(
         `UPDATE purchase_orders SET status='cancelled', cancelled_at=datetime('now','utc'),
-         updated_at=datetime('now','utc'), version=version+1 WHERE id=?`
-      ).run(po.id)
+         updated_at=datetime('now','utc'), version=version+1 WHERE id=? AND tenant_id=?`
+      ).run(po.id, params.tenantId)
     }
 
     enqueueSync(db, {
@@ -511,7 +515,7 @@ function movePurchase(params: { tenantId: string; id: string }, next: 'received'
   })
 
   run()
-  return getPurchase({ tenantId: params.tenantId, id: params.id })
+  return getPurchase({ tenantId: params.tenantId, id: params.id })!
 }
 
 export function receivePurchase(params: { tenantId: string; id: string }) {

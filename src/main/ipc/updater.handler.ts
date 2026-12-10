@@ -114,6 +114,7 @@ export function registerUpdaterHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.updater.check,
+      requireSession: true,
       tenantScoped: false
     },
     async () => {
@@ -130,6 +131,7 @@ export function registerUpdaterHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.updater.download,
+      requireSession: true,
       tenantScoped: false
     },
     async () => {
@@ -145,6 +147,7 @@ export function registerUpdaterHandlers(): void {
   registerModularIpcHandler(
     {
       channel: IPC_CHANNELS.updater.install,
+      requireSession: true,
       tenantScoped: false
     },
     () => {

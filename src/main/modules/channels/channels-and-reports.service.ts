@@ -1,7 +1,6 @@
 import type { IChannelsAndReportsRepository } from '../../core/persistence/ports/channels-and-reports.repository.port'
 import { resolveDomainRepository } from '../../core/persistence/provider-registry'
 import { ensureDefaultSqliteProviderRegistered } from '../../db/providers/sqlite'
-import { SqliteChannelsAndReportsRepository } from '../../db/providers/sqlite/sqlite-channels-and-reports.repository'
 import type { ChannelsApiContract } from '../../../shared/types/contracts/channels-and-reports.contract'
 import { resolveChannelConnector } from './channel-connector.port'
 import { ensureDefaultChannelConnectorsRegistered } from './connectors/default-connectors'
@@ -89,9 +88,6 @@ export class ChannelsAndReportsApplicationService {
 export function resolveChannelsAndReportsService(): ChannelsAndReportsApplicationService {
   ensureDefaultSqliteProviderRegistered()
   ensureDefaultChannelConnectorsRegistered()
-  const repo = resolveDomainRepository(
-    'channelsAndReports',
-    () => new SqliteChannelsAndReportsRepository()
-  )
+  const repo = resolveDomainRepository('channelsAndReports')
   return new ChannelsAndReportsApplicationService(repo)
 }

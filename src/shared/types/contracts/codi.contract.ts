@@ -97,6 +97,12 @@ export interface SaveCodiConfigInput {
   bankAccountId?: string | null
 }
 
+export interface CodiConnectionTestResult {
+  ok: boolean
+  mode: CodiMode
+  message: string
+}
+
 export interface CodiApiContract {
   createCharge: (params: CreateCodiChargeInput) => Promise<CodiChargeDto>
   getChargeStatus: (params: GetCodiChargeStatusInput) => Promise<CodiChargeDto>
@@ -108,4 +114,6 @@ export interface CodiApiContract {
   confirmLaundryOrder: (params: ConfirmLaundryOrderPaymentInput) => Promise<LaundryOrder>
   getConfig: (params?: { tenantId?: string }) => Promise<CodiConfigInfo>
   saveConfig: (params: SaveCodiConfigInput) => Promise<CodiConfigInfo>
+  /** Verifica la llave: en modo real intenta generar un QR CoDi (importe 0, sin dinero). */
+  testConnection: (params?: { tenantId?: string }) => Promise<CodiConnectionTestResult>
 }

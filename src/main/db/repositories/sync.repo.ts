@@ -1,4 +1,8 @@
 import { v4 as uuidv4 } from 'uuid'
+import type {
+  SyncRecentItem,
+  SyncStatusSummary
+} from '../../../shared/types/contracts/platform.contract'
 import { getDb } from '../client'
 
 export function enqueueSync(
@@ -19,7 +23,7 @@ export function queueSize(params: { tenantId: string }) {
   return row?.c ?? 0
 }
 
-export function getStatus(params: { tenantId: string }) {
+export function getStatus(params: { tenantId: string }): SyncStatusSummary {
   const db = getDb()
   const counts = db
     .prepare('SELECT status, COUNT(*) as c FROM sync_queue WHERE tenant_id=? GROUP BY status')
@@ -44,7 +48,7 @@ export function getStatus(params: { tenantId: string }) {
        FROM sync_queue WHERE tenant_id=?
        ORDER BY updated_at DESC LIMIT 20`
     )
-    .all(params.tenantId)
+    .all(params.tenantId) as SyncRecentItem[]
   return { pending, byStatus, lastError: last?.lastError || null, lastAttemptAt: last?.lastAttemptAt || null, recent }
 }
 

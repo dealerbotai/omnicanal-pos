@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { Printer, X } from 'lucide-react'
 import type {
   CompanyDynamicConfig,
@@ -26,7 +26,14 @@ type TechnicalSheetMuestrasPrintSheetProps = {
   onClose: () => void
 }
 
-type RowDef = { label: string; value: string }
+type RowDef = { label: string; value: string; optional?: boolean }
+type CorteRowDef = {
+  label: string
+  value: string
+  proveedor: string
+  comentarios: string
+  optional?: boolean
+}
 
 function specValue(specs: TechnicalSheetSpecifications, path: string): string {
   const parts = path.split('.')
@@ -46,13 +53,150 @@ function firstSpec(specs: TechnicalSheetSpecifications, paths: string[]): string
   return ''
 }
 
+function stripAccents(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+
+function cleanCardSpec(raw: string): string {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed || /^(?:n\/?a|-|—)$/i.test(trimmed)) return ''
+  return trimmed
+    .replace(/\s+(?:(?:TB|CH|TL)[-\s]*)?(?:DM2?|MTS?|PZA|PAR)\s*(?:\/|X|\s)\s*PAR\b.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+}
+
+export interface SampleCardSummary {
+  estilo: string
+  horma: string
+  tubo: string
+  chinela: string
+  tipoSuela: string
+}
+
+export function buildSampleCardSummary({
+  modelName,
+  designId,
+  lastCode,
+  colorName,
+  specs
+}: {
+  modelName: string
+  designId?: string
+  lastCode?: string
+  colorName?: string
+  specs: TechnicalSheetSpecifications
+}): SampleCardSummary {
+  const estilo = (modelName || designId || '').trim().toUpperCase()
+  const horma = (lastCode || '').trim().toUpperCase()
+  const piel1 = cleanCardSpec(specValue(specs, 'corte.piel_corte_1'))
+  const piel2 = cleanCardSpec(specValue(specs, 'corte.piel_corte_2'))
+  const colorClean = cleanCardSpec(colorName || '')
+
+  const tubo = piel1 || colorClean
+  const chinela = piel2 || piel1 || colorClean
+
+  const suelaBase = cleanCardSpec(specValue(specs, 'suela_estructura.suela'))
+  const suelaColor =
+    cleanCardSpec(specValue(specs, 'suela_estructura.cantos')) ||
+    cleanCardSpec(specValue(specs, 'suela_estructura.stein'))
+  const tipoSuela =
+    suelaBase &&
+    suelaColor &&
+    !suelaBase.includes(',') &&
+    !stripAccents(suelaBase).includes(stripAccents(suelaColor))
+      ? `${suelaBase}, ${suelaColor}`
+      : suelaBase || suelaColor
+
+  return { estilo, horma, tubo, chinela, tipoSuela }
+}
+
+export function SampleIdentificationCards({
+  company,
+  data,
+  brandName,
+  compact = false
+}: {
+  company: CompanyDynamicConfig | null
+  data: SampleCardSummary
+  brandName?: string
+  compact?: boolean
+}) {
+  const gridStyle: CSSProperties = {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: compact ? '3mm' : '4mm',
+    marginTop: compact ? '1.5mm' : '2mm'
+  }
+  const cardStyle: CSSProperties = {
+    border: '1.5pt solid #000',
+    background: '#fff',
+    color: '#000',
+    padding: compact ? '4.5mm 5mm 3.5mm 6mm' : '7mm 7mm 5mm 8mm',
+    minHeight: compact ? '38mm' : '54mm',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    boxSizing: 'border-box',
+    fontFamily: "'Century Gothic', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    fontSize: compact ? '9pt' : '10.5pt',
+    lineHeight: 1.42,
+    textTransform: 'uppercase'
+  }
+  const logoWrapStyle: CSSProperties = {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    marginTop: compact ? '1.5mm' : '2mm',
+    minHeight: compact ? '8mm' : '11mm'
+  }
+  const logoImgStyle: CSSProperties = {
+    maxHeight: compact ? '8mm' : '11mm',
+    maxWidth: compact ? '22mm' : '28mm',
+    objectFit: 'contain'
+  }
+  const brandStyle: CSSProperties = {
+    fontWeight: 900,
+    fontSize: compact ? '8.5pt' : '10pt',
+    letterSpacing: '0.5px'
+  }
+
+  return (
+    <div className="ftm-sample-cards-grid" style={gridStyle}>
+      {[0, 1].map((idx) => (
+        <div key={idx} className="ftm-sample-card" style={cardStyle}>
+          <div>
+            <div>
+              ESTILO: <strong style={{ fontWeight: 800 }}>{data.estilo}</strong>
+            </div>
+            <div>HORMA: {data.horma}</div>
+            <div>TUBO: {data.tubo}</div>
+            <div>CHINELA: {data.chinela}</div>
+            <div>TIPO DE SUELA: {data.tipoSuela}</div>
+          </div>
+          <div className="ftm-sample-card-logo-wrap" style={logoWrapStyle}>
+            {company?.logoDataUrl ? (
+              <img src={company.logoDataUrl} alt="Logo" style={logoImgStyle} />
+            ) : (
+              <span style={brandStyle}>{brandName || company?.companyName || 'BARRANCA'}</span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function PageHeader({
   company,
+  brandName,
   printedAt,
   page,
   total
 }: {
   company: CompanyDynamicConfig | null
+  brandName?: string
   printedAt: string
   page: number
   total: number
@@ -63,7 +207,7 @@ function PageHeader({
         {company?.logoDataUrl ? (
           <img src={company.logoDataUrl} alt="Logo" className="ftm-logo" />
         ) : (
-          <span className="ftm-logo-text">{company?.companyName || 'BARRANCA'}</span>
+          <span className="ftm-logo-text">{brandName || company?.companyName || 'BARRANCA'}</span>
         )}
       </div>
       <div className="ftm-header-main">
@@ -79,6 +223,7 @@ function PageHeader({
 }
 
 function ComponentTable({ rows, note }: { rows: RowDef[]; note?: string }) {
+  const visibleRows = rows.filter((row) => !row.optional || row.value.trim())
   return (
     <table className="ftm-table ftm-compact">
       <thead>
@@ -88,7 +233,7 @@ function ComponentTable({ rows, note }: { rows: RowDef[]; note?: string }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((row, index) => (
+        {visibleRows.map((row, index) => (
           <tr key={`${row.label}-${index}`}>
             <td className="ftm-label-cell">{row.label}</td>
             <td>{row.value}</td>
@@ -108,9 +253,11 @@ export function TechnicalSheetMuestrasPrintSheet({
   company,
   modelName,
   designId,
+  colorName,
   gender,
   lastCode,
   realizoName,
+  recibioName,
   notes,
   photos,
   specs,
@@ -137,37 +284,73 @@ export function TechnicalSheetMuestrasPrintSheet({
     return ''
   }, [company])
 
+  const brandLabel = specValue(specs, 'muestras.marca') || company?.companyName || 'BARRANCA'
+
+  const makeCorteRow = (
+    label: string,
+    value: string,
+    detailKey: string,
+    optional = false
+  ): CorteRowDef => ({
+    label,
+    value,
+    proveedor: specs.corte_detalle?.[detailKey]?.proveedor || '',
+    comentarios: specs.corte_detalle?.[detailKey]?.comentarios || '',
+    optional
+  })
+
   const campoRows: RowDef[] = [
     { label: 'ESTILO SISTEMA :', value: designId || '' },
     { label: 'ESTILO MUESTRA :', value: modelName || '' },
+    { label: 'COLOR / NOMBRE:', value: colorName || '' },
     { label: 'COMENTARIO', value: notes || '' },
-    { label: 'MARCA:', value: company?.companyName || 'BARRANCA' },
-    { label: 'TALLA:', value: '' },
+    { label: 'MARCA:', value: brandLabel },
+    { label: 'TALLA:', value: specValue(specs, 'muestras.talla') },
     { label: 'GENERO:', value: gender || '' },
     { label: 'HORMA:', value: lastCode || '' },
-    { label: 'MOLDURA:', value: '' },
-    { label: 'CONSTRUCCIÓN:', value: '' },
-    { label: 'CORRIDA:', value: corrida },
-    { label: 'SCALLOP:', value: '' },
+    { label: 'MOLDURA:', value: specValue(specs, 'muestras.moldura') },
+    { label: 'CONSTRUCCIÓN:', value: specValue(specs, 'muestras.construccion') },
+    { label: 'CORRIDA:', value: specValue(specs, 'muestras.corrida') || corrida },
+    { label: 'SCALLOP:', value: specValue(specs, 'muestras.scallop') },
     { label: 'TACÓN:', value: specValue(specs, 'suela_estructura.tacon') }
   ]
 
-  const corteRows: RowDef[] = [
-    { label: 'PIEL CHINELA/ CALZADOR', value: firstSpec(specs, ['corte.piel_corte_2', 'corte.carnuza_chinela']) },
-    { label: 'PIEL TUBO', value: specValue(specs, 'corte.piel_corte_1') },
-    { label: 'PIEL OREJA', value: specValue(specs, 'corte.piel_corte_4') },
-    { label: 'VIVO', value: specValue(specs, 'accesorios.vivo') },
-    { label: 'CHINELA FORRO', value: specValue(specs, 'corte.forro') },
-    { label: 'TUBOS FORRO', value: '' },
-    { label: 'FORRO DE TALON', value: '' },
-    { label: 'FORRO CUBRE ESPINAZO', value: '' },
-    { label: 'CORBATA', value: '' },
-    { label: 'ENTRETELA TUBOS/CALZADOR', value: specValue(specs, 'corte.entretela_tubo') },
-    { label: 'CONTRAFUERTE', value: specValue(specs, 'suela_estructura.contrafuerte') },
-    { label: 'FORRO PLANT REMOVIBLE', value: specValue(specs, 'empaque.plantilla') },
-    { label: 'CINTA DE REFUERZO', value: specValue(specs, 'corte.cintilla') },
-    { label: 'RELLENO PLANTA', value: specValue(specs, 'empaque.papel_relleno') }
-  ]
+  const corteRows: CorteRowDef[] = [
+    makeCorteRow('PIEL CHINELA / CORTE 2', specValue(specs, 'corte.piel_corte_2'), 'piel_corte_2'),
+    makeCorteRow('CARNAZA (CHINELA)', specValue(specs, 'corte.carnuza_chinela'), 'carnuza_chinela', true),
+    makeCorteRow('PIEL TUBO / CORTE 1', specValue(specs, 'corte.piel_corte_1'), 'piel_corte_1'),
+    makeCorteRow('PIEL / SINTÉTICO FONDO', specValue(specs, 'corte.piel_fondo'), 'piel_fondo', true),
+    makeCorteRow('PIEL TALÓN / CORTE 3', specValue(specs, 'corte.piel_corte_3'), 'piel_corte_3', true),
+    makeCorteRow('PIEL OREJA / CORTE 4', specValue(specs, 'corte.piel_corte_4'), 'piel_corte_4', true),
+    makeCorteRow('APLICACIÓN', specValue(specs, 'corte.aplicacion'), 'aplicacion', true),
+    makeCorteRow('CIERRE', specValue(specs, 'suela_estructura.cierre'), 'cierre', true),
+    makeCorteRow('VIVO', specValue(specs, 'accesorios.vivo'), 'vivo'),
+    makeCorteRow('CHINELA FORRO', specValue(specs, 'corte.forro'), 'forro'),
+    makeCorteRow('TUBOS FORRO', specValue(specs, 'corte.forro_tubos'), 'forro_tubos', true),
+    makeCorteRow('FORRO DE TALÓN', specValue(specs, 'corte.forro_talon'), 'forro_talon', true),
+    makeCorteRow('CUBRE CIERRE', specValue(specs, 'corte.cubre_cierre'), 'cubre_cierre', true),
+    makeCorteRow('FORRO CUBRE ESPINAZO', specValue(specs, 'corte.forro_cubre_espinazo'), 'forro_cubre_espinazo', true),
+    makeCorteRow('CORBATA', specValue(specs, 'corte.corbata'), 'corbata', true),
+    makeCorteRow('ENTRETELA TUBOS / CALZADOR', specValue(specs, 'corte.entretela_tubo'), 'entretela_tubo'),
+    makeCorteRow('ENTRETELA CHINELA', firstSpec(specs, ['corte.entretela_chinela', 'corte.pellon']), 'entretela_chinela', true),
+    makeCorteRow('ENTRETELA TALÓN', specValue(specs, 'corte.entretela_talon'), 'entretela_talon', true),
+    makeCorteRow('ENTRETELA °C / SEG', specValue(specs, 'corte.entretela_c_seg'), 'entretela_c_seg', true),
+    makeCorteRow('REBAJADO TUBO', specValue(specs, 'corte.rebajado_tubo'), 'rebajado_tubo', true),
+    makeCorteRow('REBAJADO CHINELA', specValue(specs, 'corte.rebajado_chinela'), 'rebajado_chinela', true),
+    makeCorteRow('REBAJADO TALÓN', specValue(specs, 'corte.rebajado_talon'), 'rebajado_talon', true),
+    makeCorteRow('CONTRAFUERTE', specValue(specs, 'suela_estructura.contrafuerte'), 'contrafuerte'),
+    makeCorteRow(
+      'FORRO PLANT REMOVIBLE',
+      firstSpec(specs, ['corte.forro_plantilla', 'empaque.plantilla']),
+      'forro_plantilla'
+    ),
+    makeCorteRow('CINTA DE REFUERZO (CINTILLA)', specValue(specs, 'corte.cintilla'), 'cintilla', true),
+    makeCorteRow(
+      'RELLENO PLANTA',
+      firstSpec(specs, ['corte.relleno_planta', 'empaque.papel_relleno']),
+      'relleno_planta'
+    )
+  ].filter((row) => !row.optional || row.value.trim() || row.proveedor.trim() || row.comentarios.trim())
 
   const pespunteRows: RowDef[] = [
     { label: 'HILOS ARMADO CHINELA', value: specValue(specs, 'bordados.hilo_bordado_chinela') || '#30' },
@@ -175,62 +358,78 @@ export function TechnicalSheetMuestrasPrintSheet({
     { label: 'HILO ARMADO OREJA', value: specValue(specs, 'bordados.hilo_bordado_oreja') || '#30' },
     { label: 'HILO CERRADO TUBOS', value: specValue(specs, 'bordados.hilo_sobrecostura') || '#0' },
     { label: 'HILO FORRO Y BOBINAS', value: specValue(specs, 'bordados.hilo_armado') || '#8' },
-    { label: 'ARMADO FORRO', value: '' },
-    { label: 'ETIQUETA TEXTIL TUBO DELANTERO', value: '' },
-    { label: 'REFUERZO', value: '' },
+    { label: 'ARMADO FORRO', value: specValue(specs, 'bordados.armado_forro') },
+    { label: 'ETIQUETA TEXTIL DER.', value: specValue(specs, 'bordados.etiqueta_textil_der') },
+    { label: 'ETIQUETA TEXTIL IZQ.', value: specValue(specs, 'bordados.etiqueta_textil_izq'), optional: true },
+    { label: 'REFUERZO / OREJA', value: specValue(specs, 'bordados.refuerzo') },
     { label: 'RIBETE', value: specValue(specs, 'accesorios.ribete') },
-    { label: 'FOLEADO TUBO DELANTERO', value: specValue(specs, 'corte.pellon') }
+    { label: 'CIERRE', value: specValue(specs, 'suela_estructura.cierre'), optional: true },
+    {
+      label: 'FOLEADO TUBO',
+      value: firstSpec(specs, ['corte.foleado', 'corte.entretela_chinela', 'corte.pellon'])
+    }
   ]
 
   const bordadoRows: RowDef[] = [
-    { label: 'TUBO', value: specValue(specs, 'bordados.bordado_tubo') },
-    { label: '1 EXTREMO', value: '' },
-    { label: '2 MEDIO', value: '' },
-    { label: '3 INTERNO', value: '' },
-    { label: 'CHINELA', value: specValue(specs, 'bordados.bordado_chinela') },
-    { label: '1', value: '' },
-    { label: '', value: '' },
-    { label: '', value: '' },
-    { label: '', value: '' },
-    { label: '', value: '' }
+    { label: 'BORDADO TUBO', value: specValue(specs, 'bordados.bordado_tubo') },
+    { label: 'HILO BORDADO TUBO', value: specValue(specs, 'bordados.hilo_bordado_tubo'), optional: true },
+    { label: 'LÁSER TUBO', value: specValue(specs, 'bordados.laser_tubo'), optional: true },
+    { label: 'BORDADO CHINELA', value: specValue(specs, 'bordados.bordado_chinela') },
+    { label: 'HILO BORDADO CHINELA', value: specValue(specs, 'bordados.hilo_bordado_chinela'), optional: true },
+    { label: 'BORDADO CALZADOR', value: specValue(specs, 'bordados.bordado_calzador'), optional: true },
+    { label: 'HILO BORDADO CALZADOR', value: specValue(specs, 'bordados.hilo_bordado_calzador'), optional: true },
+    { label: 'BORDADO OREJA', value: specValue(specs, 'bordados.bordado_oreja'), optional: true },
+    { label: 'HILO BORDADO OREJA', value: specValue(specs, 'bordados.hilo_bordado_oreja'), optional: true },
+    { label: 'BORDADO LOGO', value: specValue(specs, 'bordados.bordado_logo'), optional: true },
+    { label: 'HILO DE LOGO', value: specValue(specs, 'bordados.hilo_logo'), optional: true }
   ]
 
   const montadoRows: RowDef[] = [
     { label: 'PUNTERA DE PLASTICO', value: specValue(specs, 'suela_estructura.puntera') },
+    { label: 'CONTRAFUERTE', value: specValue(specs, 'suela_estructura.contrafuerte'), optional: true },
     { label: 'CASCO', value: specValue(specs, 'suela_estructura.casco') },
     { label: 'PLANTA', value: specValue(specs, 'suela_estructura.planta') },
+    { label: 'CAMBRELLÓN', value: specValue(specs, 'suela_estructura.cambrellon'), optional: true },
     { label: 'SUELA', value: specValue(specs, 'suela_estructura.suela') },
-    { label: 'TROQUEL SUELA', value: specValue(specs, 'otros.grabado_suela') },
-    { label: 'RELLENO WELT(PLANTA)', value: '' },
+    { label: 'TROQUEL / GRABADO SUELA', value: specValue(specs, 'otros.grabado_suela') },
+    { label: 'RELLENO WELT(PLANTA)', value: specValue(specs, 'suela_estructura.relleno_welt') },
     { label: 'CERCO', value: specValue(specs, 'suela_estructura.cerco') },
     { label: 'ESPINAZO', value: specValue(specs, 'suela_estructura.espinazo') },
-    { label: 'CUBRE ESPINAZO', value: '' },
-    { label: 'FORRO CUBRE ESPINAZO', value: '' },
-    { label: 'COSTURA', value: '' },
-    { label: 'ESTAQUILLA', value: '' },
-    { label: 'TACON', value: specValue(specs, 'suela_estructura.tacon') },
+    { label: 'CUBRE ESPINAZO', value: specValue(specs, 'suela_estructura.cubre_espinazo') },
+    { label: 'COSTURA / LANDIS', value: specValue(specs, 'suela_estructura.landis'), optional: true },
+    { label: 'TACON', value: specValue(specs, 'suela_estructura.tacon'), optional: true },
     { label: 'FIRME', value: specValue(specs, 'suela_estructura.firme') },
-    { label: 'PUNTA', value: '' },
+    { label: 'HERRADURA', value: specValue(specs, 'suela_estructura.herradura'), optional: true },
+    { label: 'PUNTA', value: specValue(specs, 'suela_estructura.punta') },
     { label: 'ACABADO CANTOS', value: specValue(specs, 'suela_estructura.cantos') },
     { label: 'ACABADO PISO', value: specValue(specs, 'suela_estructura.acabado') },
     { label: 'STEIN MESA TACON', value: specValue(specs, 'suela_estructura.stein') },
-    { label: 'MESA CERCO', value: '' },
-    { label: 'MESA TACÓN', value: '' }
+    { label: 'MESA CERCO', value: specValue(specs, 'suela_estructura.mesa_cerco') },
+    { label: 'MESA TACÓN', value: specValue(specs, 'suela_estructura.mesa_tacon') }
   ]
 
   const adornoRows: RowDef[] = [
-    { label: 'ADORNO PIEL', value: specValue(specs, 'accesorios.acc_1') },
+    { label: 'ADORNO PIEL / SINT. (ACC 1)', value: specValue(specs, 'accesorios.acc_1') },
+    { label: 'ADORNO CHINELA (ACC 2)', value: specValue(specs, 'accesorios.acc_2'), optional: true },
+    { label: 'ADORNO TUBO (ACC 3)', value: specValue(specs, 'accesorios.acc_3'), optional: true },
+    { label: 'ADORNO SUELA (ACC 4)', value: specValue(specs, 'accesorios.acc_4'), optional: true },
+    { label: 'ESTOPEROL', value: specValue(specs, 'accesorios.estoperol'), optional: true },
+    { label: 'HERRAJE', value: specValue(specs, 'accesorios.herraje'), optional: true },
     { label: 'SOPORTE TUBO', value: specValue(specs, 'empaque.soporte') },
-    { label: 'RELLENO CHINELA', value: '' },
+    {
+      label: 'RELLENO CHINELA',
+      value: firstSpec(specs, ['empaque.relleno_chinela', 'empaque.papel_relleno'])
+    },
     { label: 'BOLSA PARA ENCAJILLAR', value: specValue(specs, 'empaque.bolsa') },
-    { label: 'SEPARADOR CAJA', value: '' },
+    { label: 'SEPARADOR CAJA', value: specValue(specs, 'empaque.separador_caja') },
     { label: 'CAJA', value: specValue(specs, 'empaque.caja') },
+    { label: 'ASADERA', value: specValue(specs, 'empaque.asadera'), optional: true },
     { label: 'PLANTILLA REMOVIBLE', value: specValue(specs, 'empaque.plantilla') },
-    { label: 'ETIQUETA', value: specValue(specs, 'empaque.colgante') },
-    { label: 'ADORNO CHINELA', value: specValue(specs, 'accesorios.acc_2') },
-    { label: 'ADORNO TUBO', value: specValue(specs, 'accesorios.acc_3') },
-    { label: 'ADORNO SUELA', value: specValue(specs, 'accesorios.acc_4') },
-    { label: 'PICTOGRAMA', value: specValue(specs, 'empaque.serigrafia') }
+    { label: 'TRANSFER PLANTILLA', value: specValue(specs, 'empaque.transfer'), optional: true },
+    { label: 'ETIQUETA / COLGANTE', value: specValue(specs, 'empaque.colgante') },
+    { label: 'PAPEL PARA ENVOLVER', value: specValue(specs, 'empaque.papel_envolver') },
+    { label: 'PICTOGRAMA / SERIGRAFÍA', value: specValue(specs, 'empaque.serigrafia'), optional: true },
+    { label: 'ADICIONALES', value: specValue(specs, 'empaque.adicionales') }
   ]
 
   const secondaryPhotos = useMemo(
@@ -245,6 +444,23 @@ export function TechnicalSheetMuestrasPrintSheet({
       }))
     ],
     [photos]
+  )
+
+  const loadedSecondaryPhotos = useMemo(
+    () => secondaryPhotos.filter((photo) => Boolean(photo.src)),
+    [secondaryPhotos]
+  )
+
+  const sampleCardData = useMemo(
+    () =>
+      buildSampleCardSummary({
+        modelName,
+        designId,
+        lastCode,
+        colorName,
+        specs
+      }),
+    [modelName, designId, lastCode, colorName, specs]
   )
 
   return (
@@ -280,7 +496,7 @@ export function TechnicalSheetMuestrasPrintSheet({
 
       <div id="printable-muestras">
         <section className="ftm-page">
-          <PageHeader company={company} printedAt={printedAt} page={1} total={3} />
+          <PageHeader company={company} brandName={brandLabel} printedAt={printedAt} page={1} total={3} />
 
           <div className="ftm-body">
             <div className="ftm-photo">
@@ -327,8 +543,8 @@ export function TechnicalSheetMuestrasPrintSheet({
                         <tr key={row.label}>
                           <td className="ftm-label-cell">{row.label}</td>
                           <td>{row.value}</td>
-                          <td></td>
-                          <td></td>
+                          <td>{row.proveedor}</td>
+                          <td>{row.comentarios}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -355,7 +571,7 @@ export function TechnicalSheetMuestrasPrintSheet({
         </section>
 
         <section className="ftm-page">
-          <PageHeader company={company} printedAt={printedAt} page={2} total={3} />
+          <PageHeader company={company} brandName={brandLabel} printedAt={printedAt} page={2} total={3} />
 
           <table className="ftm-table ftm-section ftm-section-montado">
             <tbody>
@@ -378,12 +594,14 @@ export function TechnicalSheetMuestrasPrintSheet({
                 <td colSpan={3} className="ftm-bar">NOTAS Y REFERENCIAS DE BORDADO</td>
               </tr>
               <tr>
-                <td className="ftm-red ftm-center" style={{ width: '33%' }}>OTRO</td>
+                <td className="ftm-red ftm-center" style={{ width: '33%' }}>OTRO / SERIGRAFIA TUBO DELANTERO</td>
                 <td className="ftm-red ftm-center" style={{ width: '33%' }}>SERIGRAFIA TUBO</td>
                 <td className="ftm-red ftm-center">SERIGRAFIA PLANTILLA PIEL</td>
               </tr>
               <tr>
-                <td className="ftm-notes-area">{notes || specValue(specs, 'otros.notas')}</td>
+                <td className="ftm-notes-area">
+                  {notes || firstSpec(specs, ['otros.serigrafia_tubo_delantero', 'otros.notas'])}
+                </td>
                 <td className="ftm-notes-area">{specValue(specs, 'empaque.serigrafia')}</td>
                 <td className="ftm-notes-area">{specValue(specs, 'empaque.transfer')}</td>
               </tr>
@@ -431,7 +649,7 @@ export function TechnicalSheetMuestrasPrintSheet({
               </tr>
               <tr className="ftm-sign-row ftm-sign-names">
                 <td>ELABORO: {realizoName || ''}</td>
-                <td>JEFE DE DISEÑO</td>
+                <td>JEFE DE DISEÑO{recibioName ? `: ${recibioName}` : ''}</td>
                 <td>ING COSTOS</td>
                 <td>GERENCIA</td>
               </tr>
@@ -440,28 +658,20 @@ export function TechnicalSheetMuestrasPrintSheet({
         </section>
 
         <section className="ftm-page">
-          <PageHeader company={company} printedAt={printedAt} page={3} total={3} />
+          <PageHeader company={company} brandName={brandLabel} printedAt={printedAt} page={3} total={3} />
 
-          <table className="ftm-table">
-            <tbody>
-              <tr>
-                <td className="ftm-bar">FOTOGRAFÍAS DE PIEZAS Y VISTAS DEL PRODUCTO</td>
-              </tr>
-            </tbody>
-          </table>
+          <SampleIdentificationCards company={company} brandName={brandLabel} data={sampleCardData} />
 
-          <div className="ftm-photo-grid">
-            {secondaryPhotos.map((photo, index) => (
-              <div key={`${photo.label}-${index}`} className="ftm-photo-card">
-                {photo.src ? (
+          {loadedSecondaryPhotos.length > 0 ? (
+            <div className="ftm-photo-grid">
+              {loadedSecondaryPhotos.map((photo, index) => (
+                <div key={`${photo.label}-${index}`} className="ftm-photo-card">
                   <img src={photo.src} alt={photo.label} />
-                ) : (
-                  <div className="ftm-photo-card-empty">SIN FOTOGRAFÍA</div>
-                )}
-                <div className="ftm-photo-card-label">{photo.label}</div>
-              </div>
-            ))}
-          </div>
+                  <div className="ftm-photo-card-label">{photo.label}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
       </div>
     </div>
@@ -590,7 +800,7 @@ const printStyles = `
   }
   #printable-muestras .ftm-photo-card img {
     width: 100%;
-    height: 52mm;
+    height: 44mm;
     object-fit: contain;
   }
   #printable-muestras .ftm-photo-card-empty {
@@ -610,7 +820,7 @@ const printStyles = `
     font-style: italic;
   }
   #printable-muestras .ftm-fields { height: 52mm; }
-  #printable-muestras .ftm-fields tr { height: calc(52mm / 12); }
+  #printable-muestras .ftm-fields tr { height: calc(52mm / 13); }
   #printable-muestras .ftm-field-label { width: 38%; font-weight: 800; font-style: italic; }
   #printable-muestras .ftm-table {
     width: 100%;

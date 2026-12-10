@@ -116,7 +116,7 @@ flowchart TB
 
 ### 1.3 Configuración del Motor SQLite (`src/main/db/client.ts`)
 
-Al arrancar la aplicación, `getDb()` inicializa el archivo `pos.db` en `app.getPath('userData')` aplicando siempre cinco directivas `PRAGMA` esenciales para rendimiento y consistencia en puntos de venta, seguidas de `runMigrations(db)`, `seedDefaults(db)` y `seedReferenceCatalogAndOrder(db)`:
+Al arrancar la aplicación, `getDb()` inicializa el archivo `pos.db` en `app.getPath('userData')` aplicando directivas `PRAGMA` esenciales y límites de caché adaptativos a la RAM disponible en el equipo, seguidas de `runMigrations(db)` (con caché de columnas `migrationColCache` sobre `PRAGMA table_info` e índices compuestos `(tenant_id, ...)`), `seedDefaults(db)` y `seedReferenceCatalogAndOrder(db)`:
 
 ```sql
 PRAGMA foreign_keys = ON;     -- Garantiza integridad referencial estricta
@@ -124,7 +124,16 @@ PRAGMA journal_mode = WAL;    -- Write-Ahead Logging: lecturas concurrentes sin 
 PRAGMA synchronous = NORMAL;  -- Balance óptimo entre durabilidad en disco y velocidad de commit
 PRAGMA temp_store = MEMORY;   -- Tablas e índices temporales en RAM
 PRAGMA busy_timeout = 5000;   -- Espera hasta 5s antes de arrojar SQLITE_BUSY
+-- cache_size y mmap_size ajustados dinámicamente en client.ts según os.totalmem()
 ```
+
+### 1.4 Ventanas sin barra de título y semáforo estilo macOS
+
+Todas las `BrowserWindow` (`src/main/app/window.ts`: principal, Visor Excel y kiosco del Checador) usan `titleBarStyle: 'hiddenInset'` en macOS (semáforo nativo) y `frame: false` en Windows/Linux. En Windows/Linux los tres puntos se dibujan en el renderer con `TrafficLights` (`src/renderer/src/components/ui/TrafficLights.tsx`) montado en las cabeceras (AppLayout, Login, Visor Excel y Ventana Operativa), mientras que en macOS el componente solo reserva el espacio para no encimarse con los controles nativos.
+
+- Los canales viven en `IPC_CHANNELS.windowControls` (`state`, `minimize`, `toggleMaximize`, `close`, `stateChanged`) y se registran en `src/main/ipc/window.handler.ts` sin ACL para que funcionen también en `/login`.
+- Cualquier franja arrastrable se marca con `data-window-drag="true"`; los controles interactivos (button, a, input, select, textarea, kbd, `[role="button"]`) reciben `-webkit-app-region: no-drag` por CSS en `styles/index.css`.
+- El punto verde alterna maximizar/restaurar y, si la ventana está en pantalla completa (kiosco), la abandona; el rojo cierra la ventana. El estado se sincroniza por el evento `pos:window:state-changed`.
 
 ---
 
@@ -385,7 +394,7 @@ export type PosApi = {
 { path: 'customers', element: guard('customers.view', <CustomersPage />) }
 ```
 
-3. Añade el acceso en la barra de navegación (`src/renderer/src/app/AppLayout.tsx`) y en el lanzador principal (`src/renderer/src/pages/LauncherPage.tsx`).
+3. Añade el acceso en el registro de navegación (`src/renderer/src/app/navigation.ts`, consumido por la paleta `Ctrl+K`) y en el lanzador principal (`src/renderer/src/pages/LauncherPage.tsx`).
 
 ---
 
@@ -848,7 +857,7 @@ El módulo **Checador (`/checador`)** implementa cumplimiento laboral conforme a
   - `pos:production:departmentProgress:list`
   - `pos:production:piochas:list`, `pos:production:piochas:save`
 - **Módulos y Pantallas Integradas:**
-  - `SupplierInvoicesSubTab.tsx` (Hoja 6 en Almacén de Insumos - Cuentas por Pagar y Abasto de Fábrica).
+  - `SupplierInvoicesSubTab.tsx` (Facturas y Remisiones CxP de Proveedores: sumatorias por proveedor de Cargos, Abonado y Saldo en encabezado/subtotal alineado y `<tfoot>` general, antigüedad de saldos `0–30`/`31–60`/`61–90`/`+90` días y concentración Top 5 acreedores).
   - `PieceworkTab.tsx` (Pestaña 5 en Recursos Humanos - Destajos por Fracción y Tabulador LFT).
   - `DepartmentProgressSubTab.tsx` (Pestaña "Etapas Planta" en Módulo de Producción).
   - `PiochasSubTab.tsx` (Pestaña "Calidad & Piochas" en Módulo de Producción).
@@ -857,7 +866,7 @@ El módulo **Checador (`/checador`)** implementa cumplimiento laboral conforme a
 
 ## 12. Arquitectura Modular SOLID y Abstracción de Proveedores de Datos (Puertos y Adaptadores)
 
-Para evitar que un cambio en un módulo rompa otro y permitir cambiar o combinar proveedores de persistencia (`SQLite`, `PostgreSQL / Supabase`, `HTTP API` o `Memory`) o nuevos marketplaces sin reescribir la lógica de negocio ni la interfaz de usuario, **el 100% de los 28 dominios y controladores IPC del sistema** sigue una arquitectura **Clean / Hexagonal (Ports & Adapters + Strategy)** complementada con *code-splitting* por ruta (`React.lazy`).
+Para evitar que un cambio en un módulo rompa otro y permitir cambiar o combinar proveedores de persistencia (`SQLite`, `PostgreSQL / Servidor Propio`, `HTTP API` o `Memory`) o nuevos marketplaces sin reescribir la lógica de negocio ni la interfaz de usuario, **el 100% de los 28 dominios y controladores IPC del sistema** sigue una arquitectura **Clean / Hexagonal (Ports & Adapters + Strategy)** complementada con *code-splitting* por ruta (`React.lazy`).
 
 ### 12.1 Mapa de Capas Desacopladas
 
@@ -875,19 +884,19 @@ flowchart LR
 
 ### 12.2 Ubicación de las Piezas Base
 
-1. **Contratos Segregados (`ISP`):** `src/shared/types/contracts/` contiene los 7 contratos de dominio (`sales`, `commercial`, `channels-and-reports`, `production`, `technical-sheets`, `operations`, `platform`). `src/shared/types/pos-api.ts` (84 líneas) actúa únicamente como fachada de composición retrocompatible para `window.posApi`.
-2. **Dominio Puro Compartido (`SRP`):** `src/shared/domain/` (`sales/`, `production/`, `technical-sheets/`). Funciones deterministas sin SQL ni Electron compartidas por React y Node (precios y remates POS, corridas por medios puntos, consolidación de lotes y talonario `0..999`, costeo de BOM + mano de obra + costos indirectos y explosión de materiales).
+1. **Contratos Segregados (`ISP`) y Tipado Fuerte:** `src/shared/types/contracts/` contiene los 7 contratos de dominio (`sales`, `commercial`, `channels-and-reports`, `production`, `technical-sheets`, `operations`, `platform`) con DTOs concretos (sin retornos `Promise<any>`) y `PosRealtimeEventPayloadMap` / `PosRealtimeOnFn` para canales en tiempo real. `src/shared/types/pos-api.ts` actúa únicamente como fachada de composición retrocompatible para `window.posApi`.
+2. **Dominio Puro Compartido (`SRP`):** `src/shared/domain/` (`sales/`, `production/`, `technical-sheets/`). Funciones deterministas sin SQL ni Electron compartidas por React y Node (precios y blindaje estricto de remates `is_clearance = 1` en `resolveEffectiveUnitPrice`, corridas por medios puntos, consolidación de lotes y talonario `0..999`, costeo de BOM + mano de obra + costos indirectos y explosión de materiales).
 3. **Puertos y Contenedor de Proveedores de Datos (`DIP` / `LSP`):**
-   - `src/main/core/persistence/ports/`: Puertos asíncronos (`IUnitOfWork`, `ISyncOutboxPort`, `ISalesRepository`, `IProductionRepository`, `ITechnicalSheetsRepository`, `ICommercialRepository`, `IChannelsAndReportsRepository`, `IOperationsRepository`, `IPlatformRepository`) sin tipos de `better-sqlite3`.
-   - `src/main/core/persistence/provider-registry.ts`: Registro central (`registerDataProvider`, `setActiveDataProvider`, `getDataProvider`, `resolveDomainRepository`).
+   - `src/main/core/persistence/ports/`: Puertos asíncronos (`IUnitOfWork`, `ISyncOutboxPort`, `ISalesRepository`, `IProductionRepository`, `ITechnicalSheetsRepository`, `ICommercialRepository`, `IChannelsAndReportsRepository`, `IOperationsRepository`, `IPlatformRepository` incluyendo `ITicketsRepositoryPort`) sin tipos de `better-sqlite3`.
+   - `src/main/core/persistence/provider-registry.ts`: Registro central idempotente (`hasDataProvider`, `registerDataProvider`, `setActiveDataProvider`, `getDataProvider`, `resolveDomainRepository`) que preserva la instancia singleton de `DataProviderContainer` y el mutex de `SqliteUnitOfWork` entre llamadas IPC.
 4. **Conectores Enchufables de Canales (`OCP` / `Strategy`):** `src/main/modules/channels/channel-connector.port.ts` (`IChannelConnector` + `registerChannelConnector`). Permite añadir conectores de e-commerce (`woocommerce`, `mercadolibre`, `shopify`, `facebook`, `tiktok_shop`, `amazon`) sin cadenas `if/else`.
-5. **Adaptadores de Persistencia (`LSP` / `OCP`):**
-   - `src/main/db/providers/sqlite/`: Adaptadores concretos para los 28 módulos sobre `better-sqlite3`.
+5. **Adaptadores de Persistencia y Rendimiento SQLite (`LSP` / `OCP`):**
+   - `src/main/db/providers/sqlite/`: Adaptadores concretos para los dominios sobre `better-sqlite3`, con aislamiento `tenant_id = ?`, consultas agrupadas `WHERE ... IN (...)` sin N+1, folios offline-safe (`V000001-XXXX`) e índices compuestos por `(tenant_id, ...)`.
    - `src/main/db/providers/memory/`: Adaptador en memoria (`createMemoryDataProvider`) con *rollback* transaccional para pruebas sin SQLite.
-6. **Casos de Uso, Raíz IPC Limpia y Code-Splitting UI (`SRP` / `OCP`):**
-   - `src/main/modules/`: Servicios de aplicación (`sales`, `commercial`, `channels`, `production`, `technical-sheets`, `operations`, `platform`).
-   - `src/main/core/ipc/create-ipc-handler.ts` y `src/main/ipc/registry.ts`: Los 28 handlers declaran explícitamente permisos, almacenes, auditoría y *tombstones* sin *monkey-patching* sobre `ipcMain.handle` ni expresiones regulares.
-   - `src/renderer/src/app/router.tsx`: Carga diferida (`React.lazy` + `Suspense`) por módulo para aislar *chunks* JS y acelerar el arranque.
+6. **Casos de Uso, Raíz IPC Limpia, ACL y Code-Splitting UI (`SRP` / `OCP`):**
+   - `src/main/modules/`: Servicios de aplicación (`sales`, `commercial`, `channels`, `production`, `technical-sheets`, `operations`, `platform`) desacoplados de adaptadores SQLite concretos.
+   - `src/main/core/ipc/create-ipc-handler.ts` y `src/main/ipc/*.handler.ts`: Los handlers declaran explícitamente permisos (`admin_dashboard.view`, `audit.view`, `production.manage`, `biometrics.manage`, `requireSession`), auditoría, *tombstones* y saneamiento de datos pre-login (`licenses.list`), sin *monkey-patching* sobre `ipcMain.handle`.
+   - `src/renderer/src/`: Carga diferida (`React.lazy` + `Suspense`) en `router.tsx`, sub-tabs de `ProductionPage.tsx` y overlays de `AppLayout.tsx`, CSS sin `background-attachment: fixed` ni `backdrop-filter` anidados en `apple-workspace.css`, `CURRENCY_FMT` singleton en `helpers.ts`, hidratación bajo demanda + WebP en `TechnicalSheetsPage.tsx` y timers condicionales / `useDeferredValue` / memos estables en tablas y POS.
 
 ### 12.3 Cómo Conectar un Nuevo Proveedor de Datos (ej. PostgreSQL o API HTTP)
 
@@ -917,6 +926,7 @@ Módulo global de soporte: reporte de fallas, solicitudes de cambio o de área, 
 | Capa | Archivo |
 |---|---|
 | Tablas | `src/main/db/schema.sql` → `support_tickets`, `support_ticket_comments` (comentarios y eventos de historial, `kind = 'comment' \| 'event'`) |
+| Puerto / Adaptador | `ITicketsRepositoryPort` en `IPlatformRepository` (`src/main/core/persistence/ports/platform.repository.port.ts` → `sqlite-platform.repository.ts`) + `PlatformApplicationService` |
 | Repositorio | `src/main/db/repositories/tickets.repo.ts` |
 | IPC | `src/main/ipc/tickets.handler.ts` (canales `pos:tickets:*` en `ipc-channels.ts`), registrado en `registry.ts` |
 | Contrato | `TicketsApiContract` y tipos `SupportTicket*` en `src/shared/types/contracts/platform.contract.ts` |
@@ -933,7 +943,7 @@ Módulo global de soporte: reporte de fallas, solicitudes de cambio o de área, 
 - `support_tickets` y `support_ticket_comments` están en `SYNC_TABLES_ORDERED` (`src/main/db/sync-tables.ts`): los triggers de outbox se instalan solos y el sync genérico los sube/baja. Los handlers llaman a `scheduleTenantCloudSync` tras cada mutación.
 - El folio es `TK-AAMMDD-XXXX` con sufijo aleatorio para evitar colisiones entre terminales offline (no usar contadores).
 - Los tickets del tenant `system` no se sincronizan (regla de los triggers); un superadmin con sesión `system` crea sus tickets en el tenant resuelto por `resolveTenantId`.
-- Los handlers no usan `mutation` de `registerModularIpcHandler`: el historial propio (`kind = 'event'`) reemplaza a la bitácora y se evita encolar entradas `tickets:*` en la cola de nube.
+- Los handlers usan la política `mutation` de `registerModularIpcHandler` para mantener bitácora y programación automática de sincronización (`scheduleTenantCloudSync`), además del historial propio (`kind = 'event'`).
 - Los comentarios son inmutables (solo `created_at`); los tickets resuelven conflictos por `updated_at`.
 
 ---
@@ -947,9 +957,17 @@ Módulo global de soporte: reporte de fallas, solicitudes de cambio o de área, 
 - Adaptadores: `PersistTechnicalSheetRecord` incluye `indirectCostItems` y `totalIndirectCostPerPair`; el repositorio SQLite y el proveedor en memoria los serializan/mapean.
 
 ### 14.2 Impresión
-- `TechnicalSheetMuestrasPrintSheet.tsx`: formato carta de **3 hojas** (Diseño & Desarrollo). Hoja 1: referencia + campos + CORTE + PESPUNTE/BORDADO. Hoja 2: MONTADO/ADORNO + notas + firmas. Hoja 3: fotografías de piezas en **2 columnas** (principal excluida; `photos.other[]` como ADICIONAL n).
+- `TechnicalSheetMuestrasPrintSheet.tsx`: formato carta de **3 hojas** (Diseño & Desarrollo). Hoja 1: referencia + campos + CORTE + PESPUNTE/BORDADO. Hoja 2: MONTADO/ADORNO + notas + firmas. Hoja 3: 2 tarjetas rectangulares de identificación del modelo (`ESTILO`, `HORMA`, `TUBO`, `CHINELA`, `TIPO DE SUELA` + logotipo en esquina inferior derecha via `SampleIdentificationCards`) y fotografías secundarias debajo únicamente si están cargadas.
 - `TechnicalSheetPrintSheet.tsx` conserva el modo **`mode="costs"`** para la **Hoja de Costos** (BOM, mano de obra, indirectos, total par/lote).
 - En `TechnicalSheetsPage.tsx`: botón **“Imprimir Ficha”** abre Muestras (3 hojas) y **“Hoja de Costos”** abre el modo costs.
+
+### 14.3 Captura por bloques, portapapeles e importación Excel multi-hoja
+- **Plantilla de bloques compartida:** `src/shared/domain/technical-sheets/sheet-template.ts` define la distribución única para captura UI, exportación al portapapeles y lectura Excel (`TEMPLATE_HEADER_ROWS`, `TEMPLATE_CORTE_ROWS`, `TEMPLATE_PESPUNTE_ROWS`, `TEMPLATE_BORDADO_ROWS`, `TEMPLATE_MONTADO_ROWS`, `TEMPLATE_ADORNO_ROWS`, `TEMPLATE_NOTES_ROWS`, `TEMPLATE_EXTRA_ROWS`), junto con `buildTemplateClipboardText`, `workbookRowsToClipboardText` y `mergeSpecsPatch`.
+- **Parser de portapapeles:** `src/shared/domain/technical-sheets/clipboard-parser.ts` (`parseTechnicalSheetClipboard`, `parseClipboardTsvGrid`, `normalizeClipboardLabel`) interpreta tablas TSV de Excel (incluyendo bloques departamentales, cajas verticales acotadas por columna como `GRABADO DE SUELA` / `SERIGRAFIA` / `COMENTARIOS`, `SINTETICO FONDO` → `corte.piel_fondo`, proveedores/comentarios de corte y comillas desbalanceadas) o pares `CAMPO: Valor` para mapearlos a `TechnicalSheetSpecifications` y encabezados.
+- **Lector multi-hoja OOXML e imágenes:** `src/main/modules/technical-sheets/workbook-reader.ts` (`readTechnicalSheetsWorkbook`) itera todas las hojas no vacías del libro `.xlsx` / `.xlsm` / `.xls`, serializa cada hoja con `workbookRowsToClipboardText` y extrae del contenedor CFB/ZIP las relaciones `xl/workbook.xml` → `xl/worksheets/_rels/*.rels` → `xl/drawings/drawing*.xml` → `xl/media/*` (ignorando formas colapsadas `cx="0"`/`cy="0"`), devolviendo la foto de `COPIAR REFERENCIA` en `images.finished` y hasta 6 vistas adicionales en `images.other`.
+- **Canales IPC:**
+  - `pos:technicalSheets:parseWorkbook` (`src/main/ipc/technical-sheets.handler.ts`, `permission: 'production.manage'`, expuesto en `window.posApi.technicalSheets.parseWorkbook`).
+  - `pos:system:readClipboard` (`src/main/ipc/system.handler.ts`, `requireSession: true`, expuesto en `window.posApi.system.readClipboard`): lee texto e imagen (`electron.clipboard.readImage()`) desde el proceso principal, optimizándose a WebP en el renderer vía `optimizeDataUrlToWebP` (`src/renderer/src/lib/image-optimizer.ts`).
 
 ---
 
@@ -973,5 +991,5 @@ Módulo global de soporte: reporte de fallas, solicitudes de cambio o de área, 
   - **Bloqueo total**: el overlay captura clics; solo avanzan los botones del tour.
   - Si un `data-tour` específico no existe, el paso ilumina `data-tour="page-content"` como respaldo.
   - Marca visto en `localStorage` (`omni.onboarding.seen.<ruta>`), sin auto-apertura.
-- Integración: `AppLayout.tsx` expone el botón **Onboarding** y las anclas globales `global-sidebar`, `global-topbar`, `global-search`, `global-warehouse`, `global-network`, `global-help`, `global-onboarding` y `page-content`.
+- Integración: `AppLayout.tsx` expone el botón **Onboarding** y las anclas globales `global-launcher`, `global-topbar`, `global-search`, `global-warehouse`, `global-network`, `global-help`, `global-onboarding` y `page-content`.
 - Anclas específicas existentes: POS (`pos-search`, `pos-customer`, `pos-discount`, `pos-pay`), Inventario (`inventory-filters`, `inventory-table`, `inventory-labels`), Sync (`sync-url`, `sync-token`, `sync-test`, `sync-run`, `sync-reset`), Fichas Técnicas (`ts-model`, `ts-tabs`, `ts-bom`, `ts-indirect`, `ts-summary`, `ts-print`, `ts-costs`) y Lavandería (`laundry-orders`, `laundry-machines`, `laundry-checkout`, `laundry-supplies`, `laundry-keyboard`).

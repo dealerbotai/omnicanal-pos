@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { v4 as uuidv4 } from 'uuid'
 import type { TransactionContext } from '../../../core/persistence/ports/data-provider.port'
 import type {
   ISalesRepository,
@@ -179,11 +180,11 @@ export class SqliteSalesRepository implements ISalesRepository {
       .prepare('SELECT COUNT(*) as c FROM sales WHERE tenant_id=?')
       .get(tenantId) as { c: number } | undefined
     let n = (countRow?.c || 0) + 1
-    let num = 'V' + String(n).padStart(6, '0')
+    let num = `V${String(n).padStart(6, '0')}-${uuidv4().slice(0, 4).toUpperCase()}`
     const existsStmt = db.prepare('SELECT 1 FROM sales WHERE tenant_id=? AND sale_number=?')
     while (existsStmt.get(tenantId, num)) {
       n++
-      num = 'V' + String(n).padStart(6, '0')
+      num = `V${String(n).padStart(6, '0')}-${uuidv4().slice(0, 4).toUpperCase()}`
     }
     return num
   }
@@ -240,7 +241,7 @@ export class SqliteSalesRepository implements ISalesRepository {
            quantity_available = quantity_available - ?,
            updated_at = datetime('now','utc'),
            version = version + 1
-       WHERE id = ?`
+       WHERE id = ? AND tenant_id = ?`
     )
 
     for (const line of record.lines) {
@@ -262,7 +263,7 @@ export class SqliteSalesRepository implements ISalesRepository {
         line.lineTotal
       )
       if (line.trackInventory && line.inventoryId) {
-        decInv.run(line.qty, line.qty, line.inventoryId)
+        decInv.run(line.qty, line.qty, line.inventoryId, record.tenantId)
       }
     }
 
@@ -363,9 +364,9 @@ export class SqliteSalesRepository implements ISalesRepository {
 
     const items = db
       .prepare(
-        "SELECT product_id as productId, IFNULL(variant_id,'') as variantId, quantity FROM sale_items WHERE sale_id=?"
+        "SELECT product_id as productId, IFNULL(variant_id,'') as variantId, quantity FROM sale_items WHERE sale_id=? AND tenant_id=?"
       )
-      .all(params.saleId) as Array<{ productId: string; variantId: string; quantity: number }>
+      .all(params.saleId, params.tenantId) as Array<{ productId: string; variantId: string; quantity: number }>
 
     const incInv = db.prepare(
       `UPDATE inventory
@@ -435,15 +436,15 @@ export class SqliteSalesRepository implements ISalesRepository {
                 si.line_total as lineTotal
          FROM sale_items si JOIN products p ON p.id = si.product_id
          LEFT JOIN product_variants v ON v.id = si.variant_id
-         WHERE si.sale_id=? ORDER BY si.line_number ASC`
+         WHERE si.sale_id=? AND si.tenant_id=? ORDER BY si.line_number ASC`
       )
-      .all(params.id) as SaleDetailItem[]
+      .all(params.id, params.tenantId) as SaleDetailItem[]
 
     const payments = db
       .prepare(
-        'SELECT method, amount, reference, created_at as createdAt FROM sale_payments WHERE sale_id=? ORDER BY created_at ASC'
+        'SELECT method, amount, reference, created_at as createdAt FROM sale_payments WHERE sale_id=? AND tenant_id=? ORDER BY created_at ASC'
       )
-      .all(params.id) as SalePayment[]
+      .all(params.id, params.tenantId) as SalePayment[]
 
     return { ...sale, items, payments }
   }

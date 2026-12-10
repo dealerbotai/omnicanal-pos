@@ -15,9 +15,11 @@ import {
 import { getOwnServerUrls } from '../services/own-server.config'
 
 export function registerSyncHandlers(): void {
-  ipcMain.on(IPC_CHANNELS.ownServer.getConfig, (event) => {
-    event.returnValue = getOwnServerUrls()
-  })
+  if (typeof ipcMain.on === 'function') {
+    ipcMain.on(IPC_CHANNELS.ownServer.getConfig, (event) => {
+      event.returnValue = getOwnServerUrls()
+    })
+  }
 
   registerModularIpcHandler(
     {

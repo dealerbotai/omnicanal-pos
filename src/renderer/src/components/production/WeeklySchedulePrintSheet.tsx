@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState } from 'react'
-import { Printer, X, Calendar, FileSpreadsheet, Layers } from 'lucide-react'
+import { Printer, X, Calendar, FileSpreadsheet } from 'lucide-react'
 import type { ProductionCardRow, ProductionScheduleDetail, CompanyDynamicConfig } from '@shared/types/pos-api'
 
 interface WeeklySchedulePrintSheetProps {
@@ -197,7 +197,7 @@ export function WeeklySchedulePrintSheet({
         </div>
 
         {/* Tablas por Corrida */}
-        {corridaGroups.map((group, gIdx) => (
+        {corridaGroups.map((group) => (
           <div key={group.corridaName} className="corrida-block mb-6">
             <div className="bg-slate-800 text-white px-3 py-1 font-bold text-xs uppercase flex justify-between items-center tracking-wide">
               <span>Corrida: {group.corridaName}</span>

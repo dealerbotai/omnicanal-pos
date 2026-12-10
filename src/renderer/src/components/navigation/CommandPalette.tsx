@@ -114,7 +114,7 @@ export function CommandPalette({
       })
     }
 
-    if (isSuperAdmin && can('licenses.view')) {
+    if (isSuperAdmin && can('licenses.view') && !entries.some((e) => e.id === 'nav:/licenses')) {
       entries.push({
         id: 'nav:/licenses',
         title: 'Empresas y Licencias',

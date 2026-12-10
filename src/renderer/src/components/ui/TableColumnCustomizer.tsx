@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, ReactNode } from 'react'
+import { useState, useMemo } from 'react'
 import {
   Settings,
   Check,
@@ -6,9 +6,7 @@ import {
   Search,
   X,
   Layers,
-  Link2,
-  CheckSquare,
-  Square
+  Link2
 } from 'lucide-react'
 
 export interface ColumnDef {

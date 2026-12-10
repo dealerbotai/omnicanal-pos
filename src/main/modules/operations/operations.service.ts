@@ -1,7 +1,6 @@
 import type { IOperationsRepository } from '../../core/persistence/ports/operations.repository.port'
 import { resolveDomainRepository } from '../../core/persistence/provider-registry'
 import { ensureDefaultSqliteProviderRegistered } from '../../db/providers/sqlite'
-import { SqliteOperationsRepository } from '../../db/providers/sqlite/sqlite-operations.repository'
 
 /**
  * Servicio de Aplicación para Operaciones Industriales y Servicios (SRP + DIP):
@@ -29,6 +28,6 @@ export class OperationsApplicationService {
 
 export function resolveOperationsService(): OperationsApplicationService {
   ensureDefaultSqliteProviderRegistered()
-  const repo = resolveDomainRepository('operations', () => new SqliteOperationsRepository())
+  const repo = resolveDomainRepository('operations')
   return new OperationsApplicationService(repo)
 }
