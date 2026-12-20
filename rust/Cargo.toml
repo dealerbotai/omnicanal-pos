@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/omnicanal-core",
+  "crates/omnicanal-print",
+  "crates/omnicanal-print-cli",
+  "crates/omnicanal-sync-server",
+  "crates/omnicanal-desktop-core",
+]
+
+[profile.dev]
+debug = 0
+strip = "debuginfo"
+incremental = false
+
+[profile.test]
+debug = 0
+strip = "debuginfo"
+incremental = false
+
+[profile.release]
+opt-level = "s"
+debug = 0
+lto = false
+codegen-units = 16
+strip = true
+incremental = false

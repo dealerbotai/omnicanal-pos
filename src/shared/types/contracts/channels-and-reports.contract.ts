@@ -276,3 +276,70 @@ export type AdminMultiTenantDashboardResult = {
 export interface AdminDashboardApiContract {
   getOverview: () => Promise<AdminMultiTenantDashboardResult>
 }
+
+export type DirectPrintTarget =
+  | { kind: 'winspool'; printerName: string }
+  | { kind: 'tcp'; host: string; port?: number; timeoutMs?: number }
+
+export interface NativeSystemPrinterInfo {
+  name: string
+  portName: string
+  driverName: string
+  isDefault: boolean
+  isNetwork: boolean
+}
+
+export interface DirectPrintStatusResult {
+  available: boolean
+  engine?: 'rust_native_winspool' | 'node_tcp_fallback'
+  binaryPath: string | null
+  printers: NativeSystemPrinterInfo[]
+  error?: string
+}
+
+export interface PrintSaleReceiptDirectParams {
+  tenantId?: string
+  saleId: string
+  target?: DirectPrintTarget
+  paperWidthMm?: 58 | 80
+  cutPaper?: boolean
+  kickDrawer?: boolean
+  printBarcode?: boolean
+  previewOnly?: boolean
+  footerMessage?: string
+}
+
+export interface PrintLabelsBatchDirectParams {
+  tenantId?: string
+  templateId?: string
+  template?: LabelTemplateRecord
+  rows: DynamicLabelQueryResultRow[]
+  protocol?: 'zpl' | 'tspl'
+  dpi?: 203 | 300
+  copies?: number
+  target?: DirectPrintTarget
+  previewOnly?: boolean
+}
+
+export interface KickCashDrawerDirectParams {
+  tenantId?: string
+  target?: DirectPrintTarget
+  pin?: 2 | 5
+  previewOnly?: boolean
+}
+
+export interface DirectPrintJobResult {
+  ok: boolean
+  engine?: 'rust_native_winspool' | 'node_tcp_fallback'
+  bytesWritten: number
+  payloadBase64?: string
+  compiledText?: string
+  message?: string
+}
+
+export interface DirectPrintApiContract {
+  listPrinters: () => Promise<DirectPrintStatusResult>
+  printSaleReceipt: (params: PrintSaleReceiptDirectParams) => Promise<DirectPrintJobResult>
+  printLabelsBatch: (params: PrintLabelsBatchDirectParams) => Promise<DirectPrintJobResult>
+  kickCashDrawer: (params: KickCashDrawerDirectParams) => Promise<DirectPrintJobResult>
+}

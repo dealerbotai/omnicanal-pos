@@ -918,7 +918,7 @@ export function LauncherPage() {
           <span className="hidden md:inline">·</span>
           <span className="hidden md:inline font-mono">{stationName}</span>
           <span>·</span>
-          <span className="font-mono">v0.3.6</span>
+          <span className="font-mono">v0.4.0</span>
         </div>
       </footer>
 

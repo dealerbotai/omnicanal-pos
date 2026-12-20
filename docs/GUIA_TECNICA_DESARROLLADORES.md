@@ -857,7 +857,7 @@ El módulo **Checador (`/checador`)** implementa cumplimiento laboral conforme a
   - `pos:production:departmentProgress:list`
   - `pos:production:piochas:list`, `pos:production:piochas:save`
 - **Módulos y Pantallas Integradas:**
-  - `SupplierInvoicesSubTab.tsx` (Facturas y Remisiones CxP de Proveedores: sumatorias por proveedor de Cargos, Abonado y Saldo en encabezado/subtotal alineado y `<tfoot>` general, antigüedad de saldos `0–30`/`31–60`/`61–90`/`+90` días y concentración Top 5 acreedores).
+  - `SupplierInvoicesSubTab.tsx` (Facturas y Remisiones CxP de Proveedores: sumatorias por proveedor de Cargos, Abonado y Saldo en encabezado/subtotal alineado y `<tfoot>` general, antigüedad de saldos `0–30`/`31–60`/`61–90`/`+90` días, concentración Top 5 acreedores y botón **Imprimir Saldos** que abre `SupplierPayablesPrintSheet.tsx` con el estado de cuentas por pagar agrupado por proveedor —resumen, detalle opcional de comprobantes, gran total y firmas— listo para imprimir/PDF).
   - `PieceworkTab.tsx` (Pestaña 5 en Recursos Humanos - Destajos por Fracción y Tabulador LFT).
   - `DepartmentProgressSubTab.tsx` (Pestaña "Etapas Planta" en Módulo de Producción).
   - `PiochasSubTab.tsx` (Pestaña "Calidad & Piochas" en Módulo de Producción).
@@ -993,3 +993,20 @@ Módulo global de soporte: reporte de fallas, solicitudes de cambio o de área, 
   - Marca visto en `localStorage` (`omni.onboarding.seen.<ruta>`), sin auto-apertura.
 - Integración: `AppLayout.tsx` expone el botón **Onboarding** y las anclas globales `global-launcher`, `global-topbar`, `global-search`, `global-warehouse`, `global-network`, `global-help`, `global-onboarding` y `page-content`.
 - Anclas específicas existentes: POS (`pos-search`, `pos-customer`, `pos-discount`, `pos-pay`), Inventario (`inventory-filters`, `inventory-table`, `inventory-labels`), Sync (`sync-url`, `sync-token`, `sync-test`, `sync-run`, `sync-reset`), Fichas Técnicas (`ts-model`, `ts-tabs`, `ts-bom`, `ts-indirect`, `ts-summary`, `ts-print`, `ts-costs`) y Lavandería (`laundry-orders`, `laundry-machines`, `laundry-checkout`, `laundry-supplies`, `laundry-keyboard`).
+
+---
+
+## 17. Motor Nativo en Rust: Impresión Directa RAW, Servidor Sync Sharded y Puente Tauri v2
+
+Para escalar la sincronización multi-sucursal, reducir consumo de RAM y habilitar impresión térmica directa sin pasar por diálogo HTML/PDF del navegador, el repositorio incorpora un workspace nativo en `rust/` documentado paso a paso en [MIGRACION_RUST_CONTINUIDAD.md](./MIGRACION_RUST_CONTINUIDAD.md).
+
+### 17.1 Crates en `rust/`
+- `rust/crates/omnicanal-core`: lista ordenada de las 58 tablas de sincronización (`SYNC_TABLES_ORDERED`), `stable_json` (serialización determinista compatible con `omnicanal_sync.pb.js`), `doc_id_to_uuid` y reglas de dominio puras (medios puntos `25½`, blindaje de remates `is_clearance = 1` y tolerancia `±5%` en tenería).
+- `rust/crates/omnicanal-print` + `rust/crates/omnicanal-print-cli`: motor RAW sobre **Win32 Spooler (`winspool.dll`: `OpenPrinterW`/`WritePrinter`)** y **TCP `:9100`**, con compiladores `ESC/POS` (tickets 58/80 mm, CP1252, `[REMATE]`, Code-128, corte y cajón RJ11), `ZPL II` y `TSPL2`.
+- `rust/crates/omnicanal-sync-server`: servidor `Axum` + `Tokio` + SQLite WAL **sharded por `license_key`** (`catalog.db` + `shards/<LICENCIA>.db`), SSE `/api/realtime`, compresión HTTP y migrador `--import-pb-data` desde `pb_data/data.db` de PocketBase, con instalador Tailscale en `server/rust-sync/Instalar-RustSync-Tailscale.ps1`.
+
+### 17.2 Integración IPC (`directPrint`) y Shell Nativo Tauri v2 (Paridad Completa `M5`–`M8`)
+- **Canales IPC:** `pos:directPrint:*` en `src/shared/ipc-channels.ts`, contrato `DirectPrintApiContract` en `src/shared/types/contracts/channels-and-reports.contract.ts`, handler con ACL en `src/main/ipc/direct-print.handler.ts` y servicio `src/main/services/native-print.service.ts` (usa `omnicanal-print-cli.exe` cuando está compilado y mantiene fallback TCP/Preview en Node/TS).
+- **Backend unificado `omnicanal-desktop-core` + `src-tauri/`:** Implementa la paridad completa **32/32 familias IPC** (**245/245** canales invoke + `pos_window_startDragging` = **246 comandos Tauri** y evento `pos:window:state-changed`), diálogos nativos sin plugins extra (`native_dialogs.rs`), lectura `.xlsx`/`.csv` (`excel.rs`), auto-updater sobre el servidor propio (`updater.rs`), servidor LAN biométrico WS `:45890..=45900` (`biometric.rs`) y OmniAsistente cloud ligero + motor determinista `offline_local` (`assistant.rs`).
+- **Puente Tauri v2:** `src/renderer/src/platform/pos-api-bridge.ts` (`getPosApi`, `installPosApiBridge`, `isTauriRuntime`, `channelToTauriCommand`) inyecta `window.posApi` en Tauri permitiendo reutilizar el 100% del frontend React, mientras Electron (`npm run dev`) sigue operativo en paralelo para desarrollo local.
+- **Compilación y validación:** `npm run build:rust` (binarios Fase 1), `npm run verify:tauri:parity` (valida `scripts/verify-tauri-ipc-parity.cjs`), `npm run build:tauri:remote` (tests en Linux + cross-compilación `resources/bin/omnicanal-pos-tauri.exe` vía `cargo-xwin`) y `npm run start:tauri`.

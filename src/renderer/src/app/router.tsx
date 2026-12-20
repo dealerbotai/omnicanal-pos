@@ -152,7 +152,8 @@ const guard = (permission: Permission, element: ReactElement) => (
 )
 
 const createAppRouter =
-  typeof window !== 'undefined' && window.location.protocol === 'file:'
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'file:' || '__TAURI_INTERNALS__' in window)
     ? createHashRouter
     : createBrowserRouter
 

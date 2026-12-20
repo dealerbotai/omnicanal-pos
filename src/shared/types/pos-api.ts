@@ -21,6 +21,7 @@ import type {
   ChannelsApiContract,
   CodiApiContract,
   CustomersApiContract,
+  DirectPrintApiContract,
   ExportDataApiContract,
   HrApiContract,
   ImportApiContract,
@@ -85,6 +86,7 @@ export type PosApi = {
   adminDashboard: AdminDashboardApiContract
   technicalSheets: TechnicalSheetsApiContract
   tickets: TicketsApiContract
+  directPrint: DirectPrintApiContract
   on: PosRealtimeOnFn
 }
 

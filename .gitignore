@@ -31,3 +31,11 @@ server/app-updates/
 server/pocketbase/pocketbase.exe
 server/pocketbase/pb_data/
 server/deploy/COMPLETAR-SERVIDOR.ps1
+
+# Rust workspace y binarios compilados localmente
+rust/target/
+src-tauri/target/
+resources/bin/*.exe
+resources/bin/*.pdb
+server/rust-sync/*.exe
+server/rust-sync/sync_data/

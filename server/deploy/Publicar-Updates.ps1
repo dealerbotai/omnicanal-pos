@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Source = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist'),
+  [string]$Source = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'release'),
   [string]$Destination = 'C:\OmnicanalServer\app-updates',
   [string]$PublicUrl = 'http://100.87.226.30:4580'
 )

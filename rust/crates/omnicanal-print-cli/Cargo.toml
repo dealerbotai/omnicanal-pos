@@ -1,0 +1,11 @@
+[package]
+name = "omnicanal-print-cli"
+version = "0.1.0"
+edition = "2021"
+description = "CLI puente de impresión directa RAW (ESC/POS, ZPL, TSPL, Win32 Spooler) para Electron"
+
+[dependencies]
+base64 = "0.22"
+omnicanal-print = { path = "../omnicanal-print" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

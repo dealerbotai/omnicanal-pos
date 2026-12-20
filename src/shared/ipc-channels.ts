@@ -305,5 +305,11 @@ export const IPC_CHANNELS = {
     delete: 'pos:technicalSheets:delete',
     explode: 'pos:technicalSheets:explode',
     parseWorkbook: 'pos:technicalSheets:parseWorkbook'
+  },
+  directPrint: {
+    listPrinters: 'pos:directPrint:listPrinters',
+    printSaleReceipt: 'pos:directPrint:printSaleReceipt',
+    printLabelsBatch: 'pos:directPrint:printLabelsBatch',
+    kickCashDrawer: 'pos:directPrint:kickCashDrawer'
   }
 } as const

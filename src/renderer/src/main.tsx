@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { router } from './app/router'
 import { AuthProvider } from './app/AuthProvider'
 import { ToastViewport } from './components/ui'
+import { installPosApiBridge } from './platform/pos-api-bridge'
 import '@fontsource-variable/inter'
 import './styles/index.css'
 import './styles/apple-workspace.css'
@@ -19,6 +20,8 @@ const queryClient = new QueryClient({
     }
   }
 })
+
+installPosApiBridge()
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

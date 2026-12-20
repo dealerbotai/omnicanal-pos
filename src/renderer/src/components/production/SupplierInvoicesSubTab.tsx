@@ -11,9 +11,11 @@ import {
   Clock,
   TrendingUp,
   Layers,
-  X
+  X,
+  Printer
 } from 'lucide-react'
 import type { ProductionSupplierInvoiceRow, SaveProductionSupplierInvoiceInput } from '@shared/types/pos-api'
+import { SupplierPayablesPrintSheet } from './SupplierPayablesPrintSheet'
 import {
   Modal,
   Field,
@@ -243,6 +245,7 @@ export function SupplierInvoicesSubTab({ tenantId, canManage }: Props) {
   const [groupBy, setGroupBy] = useState<string>('none')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [visibleLimit, setVisibleLimit] = useState<number>(300)
+  const [printOpen, setPrintOpen] = useState(false)
 
   const invoicesColMgr = useTableColumnManager({
     tableId: 'prod_supplier_invoices',
@@ -534,6 +537,21 @@ export function SupplierInvoicesSubTab({ tenantId, canManage }: Props) {
       setCollapsed(next)
     }
   }
+
+  const printSubtitle = useMemo(() => {
+    const parts: string[] = []
+    if (methodFilter !== 'all') parts.push(methodFilter === 'FACTURA' ? 'Facturas' : 'Remisiones')
+    if (statusFilter === 'pending') parts.push('Pendientes')
+    else if (statusFilter === 'paid') parts.push('Liquidados')
+    else if (statusFilter === 'credit') parts.push('Saldo a favor')
+    if (agingFilter !== 'all') {
+      const meta = AGING_META.find((m) => m.key === agingFilter)
+      if (meta) parts.push(`Antigüedad ${meta.label}`)
+    }
+    if (supplierFilter) parts.push(`Proveedor: ${supplierFilter.label}`)
+    if (q.trim()) parts.push(`Búsqueda: "${q.trim()}"`)
+    return parts.length > 0 ? parts.join(' · ') : 'Todos los comprobantes'
+  }, [methodFilter, statusFilter, agingFilter, supplierFilter, q])
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -1170,6 +1188,15 @@ export function SupplierInvoicesSubTab({ tenantId, canManage }: Props) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setPrintOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs cursor-pointer"
+                  title="Imprimir estado de saldos de cuentas por pagar por proveedor"
+                >
+                  <Printer size={13} />
+                  <span>Imprimir Saldos</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => changeGroupBy(groupBy === 'supplier' ? 'none' : 'supplier')}
                   className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
                     groupBy === 'supplier'
@@ -1631,6 +1658,15 @@ export function SupplierInvoicesSubTab({ tenantId, canManage }: Props) {
           </div>
         </div>
       </Modal>
+
+      {printOpen && (
+        <SupplierPayablesPrintSheet
+          tenantId={tenantId}
+          rows={filteredRows}
+          subtitle={printSubtitle}
+          onClose={() => setPrintOpen(false)}
+        />
+      )}
     </div>
   )
 }

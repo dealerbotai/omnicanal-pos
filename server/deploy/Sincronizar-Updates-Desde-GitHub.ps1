@@ -55,7 +55,7 @@ try {
   $text = Get-Content -LiteralPath $latestPath -Raw
 
   $version = (Get-FirstMatch $text '^version:\s*(.+)$').Trim()
-  $exeUrl = (Get-FirstMatch $text '^\s*-\s*url:\s*(.+)$').Trim()
+  $exeUrl = (Get-FirstMatch $text '^\s*-\s*url:\s*(.+)$').Trim().Trim("'", '"')
   $sha512 = (Get-FirstMatch $text '^sha512:\s*(\S+)').Trim()
   $sizeRaw = (Get-FirstMatch $text '^\s*size:\s*(\d+)').Trim()
 
@@ -83,7 +83,11 @@ try {
   $blockPath = Join-Path $staging $blockName
 
   Download-File "$base/$assetName" $exePath
-  Download-File "$base/$blockName" $blockPath
+  try {
+    Download-File "$base/$blockName" $blockPath
+  } catch {
+    Write-Log "Sin archivo opcional $blockName (instalador NSIS compacto)."
+  }
 
   $actualSize = (Get-Item -LiteralPath $exePath).Length
   if ($actualSize -ne $expectedSize) {
@@ -108,7 +112,9 @@ try {
   [IO.File]::WriteAllText((Join-Path $staging 'latest.yml'), $rewritten, $utf8NoBom)
 
   Move-Item -LiteralPath $exePath -Destination (Join-Path $Destination $assetName) -Force
-  Move-Item -LiteralPath $blockPath -Destination (Join-Path $Destination $blockName) -Force
+  if (Test-Path -LiteralPath $blockPath) {
+    Move-Item -LiteralPath $blockPath -Destination (Join-Path $Destination $blockName) -Force
+  }
   Move-Item -LiteralPath (Join-Path $staging 'latest.yml') -Destination (Join-Path $Destination 'latest.yml') -Force
 
   Write-Log "Feed updated to version $version ($assetName)."
