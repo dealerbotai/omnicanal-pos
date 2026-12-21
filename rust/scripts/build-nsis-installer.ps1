@@ -71,6 +71,36 @@ if ($includeSeed -eq '1' -and -not (Test-Path -LiteralPath $seedPath)) {
   throw "Falta $seedPath (usa -SkipSeedDb si deseas compilar sin catálogo semilla)."
 }
 
+$wv2Path = Join-Path $repoRoot 'resources\bin\MicrosoftEdgeWebview2Setup.exe'
+if (-not (Test-Path -LiteralPath $wv2Path) -or (Get-Item -LiteralPath $wv2Path).Length -lt 1000000) {
+  Write-Host '==> Descargando MicrosoftEdgeWebview2Setup.exe oficial de Microsoft (~1.9 MB)...' -ForegroundColor Cyan
+  New-Item -ItemType Directory -Path (Split-Path -Parent $wv2Path) -Force | Out-Null
+  & curl.exe -fL 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o $wv2Path
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $wv2Path) -or (Get-Item -LiteralPath $wv2Path).Length -lt 1000000) {
+    throw "No se pudo descargar MicrosoftEdgeWebview2Setup.exe válido en $wv2Path"
+  }
+}
+if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
+  $secMod = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
+  if (Test-Path -LiteralPath $secMod) {
+    Import-Module -Name $secMod -ErrorAction SilentlyContinue
+  }
+}
+if (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue) {
+  $wv2Sig = Get-AuthenticodeSignature -LiteralPath $wv2Path
+  if ($wv2Sig.Status -ne 'Valid') {
+    throw "Firma Authenticode inválida en ${wv2Path}: $($wv2Sig.Status)"
+  }
+} elseif (Get-Command pwsh -ErrorAction SilentlyContinue) {
+  $sigStatus = & pwsh -NoProfile -Command "(Get-AuthenticodeSignature -LiteralPath '$($wv2Path.Replace("'","''"))').Status"
+  if ($LASTEXITCODE -ne 0 -or "$sigStatus".Trim() -ne 'Valid') {
+    throw "Firma Authenticode inválida en ${wv2Path}: $sigStatus"
+  }
+} else {
+  throw "No se pudo verificar la firma Authenticode de $wv2Path"
+}
+Write-Host "    Bootstrapper WebView2 verificado (firma Microsoft válida, $([Math]::Round((Get-Item -LiteralPath $wv2Path).Length / 1MB, 2)) MB)" -ForegroundColor DarkGray
+
 $pkg = Get-Content -LiteralPath $pkgPath -Raw | ConvertFrom-Json
 $version = [string]$pkg.version
 if (-not $version) {
@@ -124,6 +154,7 @@ if ($makensis) {
     "/DREPO_ROOT=$repoRoot" `
     "/DOUT_FILE=$outFile" `
     "/DINCLUDE_SEED_DB=$includeSeed" `
+    "/DWEBVIEW2_BOOTSTRAPPER=$wv2Path" `
     $nsiPath
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $outFile)) {
     throw "makensis falló con código $LASTEXITCODE"
@@ -141,7 +172,8 @@ if ($makensis) {
     'src-tauri/installer/omnicanal-pos.nsi',
     'src-tauri/icons/icon.ico',
     'docs/MANUAL_USUARIO.md',
-    'resources/bin/omnicanal-pos-tauri.exe'
+    'resources/bin/omnicanal-pos-tauri.exe',
+    'resources/bin/MicrosoftEdgeWebview2Setup.exe'
   )
   if ($includeSeed -eq '1') {
     $filesToPack += 'resources/seed-database.db'
@@ -152,7 +184,7 @@ if ($makensis) {
     if ($LASTEXITCODE -ne 0) { throw 'Falló tar.gz de insumos NSIS' }
     & scp -i $SshKey -o BatchMode=yes $tmpArchive "${RemoteHost}:/tmp/omni-nsis-src.tar.gz"
     if ($LASTEXITCODE -ne 0) { throw 'Falló scp hacia VPS' }
-    $remoteCmd = "set -euo pipefail; rm -rf $RemoteDir && mkdir -p $RemoteDir && tar -xzf /tmp/omni-nsis-src.tar.gz -C $RemoteDir && rm -f /tmp/omni-nsis-src.tar.gz && cd $RemoteDir && makensis -V3 -DAPP_VERSION=$version -DREPO_ROOT=$RemoteDir -DOUT_FILE='$RemoteDir/$installerName' -DINCLUDE_SEED_DB=$includeSeed src-tauri/installer/omnicanal-pos.nsi"
+    $remoteCmd = "set -euo pipefail; rm -rf $RemoteDir && mkdir -p $RemoteDir && tar -xzf /tmp/omni-nsis-src.tar.gz -C $RemoteDir && rm -f /tmp/omni-nsis-src.tar.gz && cd $RemoteDir && makensis -V3 -DAPP_VERSION=$version -DREPO_ROOT=$RemoteDir -DOUT_FILE='$RemoteDir/$installerName' -DINCLUDE_SEED_DB=$includeSeed -DWEBVIEW2_BOOTSTRAPPER='$RemoteDir/resources/bin/MicrosoftEdgeWebview2Setup.exe' src-tauri/installer/omnicanal-pos.nsi"
     & ssh -i $SshKey -o BatchMode=yes $RemoteHost $remoteCmd
     if ($LASTEXITCODE -ne 0) { throw 'Falló makensis remoto en VPS' }
     & scp -i $SshKey -o BatchMode=yes "${RemoteHost}:${RemoteDir}/${installerName}" $outFile

@@ -1,6 +1,6 @@
 {
   "name": "omnicanal-pos",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "author": "Omnicanal",
   "description": "POS & ERP Offline-First Tauri v2 (Rust) + React + SQLite",

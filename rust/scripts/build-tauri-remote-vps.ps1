@@ -4,7 +4,8 @@
 param(
   [string]$SshKey = '',
   [string]$RemoteHost = '',
-  [string]$RemoteDir = '/opt/omnicanal-rust-sync/tauri-build'
+  [string]$RemoteDir = '/opt/omnicanal-rust-sync/tauri-build',
+  [switch]$CleanRemoteCache
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +60,7 @@ try {
     throw "Falló scp hacia $RemoteHost"
   }
   Remove-Item -LiteralPath $tmpArchive -Force -ErrorAction SilentlyContinue
-  & ssh -i $SshKey -o BatchMode=yes $RemoteHost "rm -rf $RemoteDir && mkdir -p $RemoteDir && tar -xzf /tmp/omni-tauri-src.tar.gz -C $RemoteDir && rm -f /tmp/omni-tauri-src.tar.gz"
+  & ssh -i $SshKey -o BatchMode=yes $RemoteHost "mkdir -p $RemoteDir && rm -rf $RemoteDir/rust/crates $RemoteDir/src-tauri/src $RemoteDir/src-tauri/capabilities $RemoteDir/src-tauri/icons $RemoteDir/src-tauri/installer $RemoteDir/out && tar -xzf /tmp/omni-tauri-src.tar.gz -C $RemoteDir && rm -f /tmp/omni-tauri-src.tar.gz"
   if ($LASTEXITCODE -ne 0) {
     throw "Falló extracción en $RemoteHost"
   }
@@ -97,6 +98,7 @@ echo "==> Ejecutando pruebas de omnicanal-desktop-core en Linux..."
 cargo test --manifest-path rust/Cargo.toml --release -p omnicanal-desktop-core
 
 echo "==> Cross-compilando omnicanal-pos-tauri.exe (x86_64-pc-windows-msvc)..."
+touch src-tauri/build.rs
 cargo xwin build --manifest-path src-tauri/Cargo.toml --release --target x86_64-pc-windows-msvc --features custom-protocol
 
 ls -lh src-tauri/target/x86_64-pc-windows-msvc/release/omnicanal-pos-tauri.exe
@@ -119,7 +121,9 @@ ls -lh src-tauri/target/x86_64-pc-windows-msvc/release/omnicanal-pos-tauri.exe
     throw 'Falló scp descargando omnicanal-pos-tauri.exe'
   }
 
-  & ssh -i $SshKey -o BatchMode=yes $RemoteHost "rm -rf ${RemoteDir}/rust/target ${RemoteDir}/src-tauri/target" | Out-Null
+  if ($CleanRemoteCache) {
+    & ssh -i $SshKey -o BatchMode=yes $RemoteHost "rm -rf ${RemoteDir}/rust/target ${RemoteDir}/src-tauri/target" | Out-Null
+  }
   $mb = [Math]::Round((Get-Item -LiteralPath $localExe).Length / 1MB, 2)
   Write-Host "`nEjecutable Tauri v2 nativo descargado: $localExe ($mb MB)" -ForegroundColor Green
 } finally {

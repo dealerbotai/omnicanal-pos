@@ -240,7 +240,7 @@ pub fn get_tenant_context(engine: &DesktopEngine) -> Result<TenantContextResult,
 pub fn health() -> SystemHealthResult {
     SystemHealthResult {
         ok: true,
-        version: "0.4.0-tauri-rust".into(),
+        version: "0.4.1-tauri-rust".into(),
     }
 }
 

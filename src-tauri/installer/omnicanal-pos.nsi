@@ -4,9 +4,10 @@
 ; Conserva intacta la base de datos local %APPDATA%\eskinboots-pos\pos.db.
 
 Unicode True
+ManifestDPIAware true
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.4.0"
+  !define APP_VERSION "0.4.1"
 !endif
 !ifndef REPO_ROOT
   !define REPO_ROOT "..\.."
@@ -16,6 +17,9 @@ Unicode True
 !endif
 !ifndef INCLUDE_SEED_DB
   !define INCLUDE_SEED_DB "1"
+!endif
+!ifndef WEBVIEW2_BOOTSTRAPPER
+  !define WEBVIEW2_BOOTSTRAPPER "${REPO_ROOT}\resources\bin\MicrosoftEdgeWebview2Setup.exe"
 !endif
 
 !define APP_NAME "Omnicanal POS"
@@ -47,6 +51,7 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "© ${APP_PUBLISHER}"
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "x64.nsh"
 
 !insertmacro GetParameters
 !insertmacro GetOptions
@@ -84,6 +89,9 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "© ${APP_PUBLISHER}"
 Var IsSmoke
 Var NoLaunch
 Var Wv2Version
+Var Wv2InstallerPath
+Var Wv2IsTemp
+Var Wv2ExitCode
 Var InstalledSizeKB
 
 Function .onInit
@@ -101,6 +109,42 @@ Function .onInit
   ${GetOptions} $R0 "/NOLAUNCH" $R1
   ${IfNot} ${Errors}
     StrCpy $NoLaunch "1"
+  ${EndIf}
+FunctionEnd
+
+Function CheckWebView2
+  StrCpy $Wv2Version ""
+
+  SetRegView 64
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
+  ${If} $0 != ""
+  ${AndIf} $0 != "0.0.0.0"
+    StrCpy $Wv2Version $0
+  ${EndIf}
+
+  ${If} $Wv2Version == ""
+    ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
+    ${If} $0 != ""
+    ${AndIf} $0 != "0.0.0.0"
+      StrCpy $Wv2Version $0
+    ${EndIf}
+  ${EndIf}
+
+  SetRegView 32
+  ${If} $Wv2Version == ""
+    ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
+    ${If} $0 != ""
+    ${AndIf} $0 != "0.0.0.0"
+      StrCpy $Wv2Version $0
+    ${EndIf}
+  ${EndIf}
+
+  ${If} $Wv2Version == ""
+    ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
+    ${If} $0 != ""
+    ${AndIf} $0 != "0.0.0.0"
+      StrCpy $Wv2Version $0
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -146,27 +190,54 @@ Section "Instalar ${APP_NAME}" SecMain
     File "${REPO_ROOT}\resources\seed-database.db"
   !endif
 
-  ; 4. Verificar Microsoft Edge WebView2 Runtime (solo descarga si falta en el equipo)
+  ; 4. Verificar e instalar Microsoft Edge WebView2 Runtime (Bootstrapper oficial embebido + soporte USB Offline)
   ${If} $IsSmoke == "0"
-    StrCpy $Wv2Version ""
-    ReadRegStr $Wv2Version HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
+    Call CheckWebView2
     ${If} $Wv2Version == ""
-      ReadRegStr $Wv2Version HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
-    ${EndIf}
-    ${If} $Wv2Version == ""
-      ReadRegStr $Wv2Version HKCU "Software\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT_GUID}" "pv"
-    ${EndIf}
+      retry_webview2:
+      StrCpy $Wv2InstallerPath ""
+      StrCpy $Wv2IsTemp "0"
 
-    ${If} $Wv2Version == ""
-      DetailPrint "Descargando Microsoft Edge WebView2 Runtime..."
-      nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri ''${WEBVIEW2_BOOTSTRAPPER_URL}'' -OutFile ''$TEMP\MicrosoftEdgeWebview2Setup.exe'' -UseBasicParsing; exit 0 } catch { exit 1 }"'
-      Pop $0
-      ${If} $0 == 0
-        DetailPrint "Instalando Microsoft Edge WebView2 Runtime..."
-        ExecWait '"$TEMP\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
-        Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+      ${If} ${RunningX64}
+      ${AndIf} ${FileExists} "$EXEDIR\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+        DetailPrint "Detectado instalador Offline x64 de WebView2 en carpeta local..."
+        StrCpy $Wv2InstallerPath "$EXEDIR\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+      ${ElseIf} ${FileExists} "$EXEDIR\MicrosoftEdgeWebView2RuntimeInstallerX86.exe"
+        DetailPrint "Detectado instalador Offline x86 de WebView2 en carpeta local..."
+        StrCpy $Wv2InstallerPath "$EXEDIR\MicrosoftEdgeWebView2RuntimeInstallerX86.exe"
       ${Else}
-        DetailPrint "Aviso: no se pudo descargar WebView2 Runtime. Instálalo manualmente si la ventana no abre."
+        DetailPrint "Extrayendo instalador oficial Microsoft Edge WebView2..."
+        Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        SetOutPath "$TEMP"
+        File "/oname=MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2_BOOTSTRAPPER}"
+        SetOutPath "$INSTDIR"
+        StrCpy $Wv2InstallerPath "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        StrCpy $Wv2IsTemp "1"
+      ${EndIf}
+
+      DetailPrint "Instalando Microsoft Edge WebView2 Runtime (requerido en Windows 10)..."
+      ${If} ${Silent}
+        ExecWait '"$Wv2InstallerPath" /silent /install' $Wv2ExitCode
+      ${Else}
+        ExecWait '"$Wv2InstallerPath" /install' $Wv2ExitCode
+      ${EndIf}
+
+      ${If} $Wv2IsTemp == "1"
+        Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+      ${EndIf}
+
+      Call CheckWebView2
+      ${If} $Wv2Version != ""
+        DetailPrint "Microsoft Edge WebView2 Runtime instalado correctamente (v$Wv2Version)."
+      ${ElseIf} $Wv2ExitCode == 0
+        DetailPrint "Microsoft Edge WebView2 Runtime instalado correctamente."
+      ${Else}
+        DetailPrint "Error al instalar WebView2 Runtime (código $Wv2ExitCode)."
+        ${IfNot} ${Silent}
+          MessageBox MB_ICONEXCLAMATION|MB_ABORTRETRYIGNORE "No se pudo instalar Microsoft Edge WebView2 Runtime (código $Wv2ExitCode).$\r$\n$\r$\n• Si el equipo tiene Internet: conéctalo y haz clic en Reintentar.$\r$\n• Si el equipo NO tiene Internet: coloca MicrosoftEdgeWebView2RuntimeInstallerX64.exe en la misma carpeta que este instalador y haz clic en Reintentar." IDRETRY retry_webview2 IDIGNORE wv2_ignore
+          Abort "Instalación cancelada: falta Microsoft Edge WebView2 Runtime."
+          wv2_ignore:
+        ${EndIf}
       ${EndIf}
     ${Else}
       DetailPrint "Microsoft Edge WebView2 Runtime detectado (v$Wv2Version)."
